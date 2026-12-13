@@ -1,0 +1,65 @@
+# SENTINEL Rover: Project Plan and Progress Log
+
+Living plan file. Rule (from the user, 2026-12-13): everything done, all debugging, and all theory taught goes here, appended per build. `lab-notes.md` keeps the raw lab record; `threat-model.md` keeps the STRIDE table.
+
+## Goal
+Learning project: a small patrol rover that sees (vision), watches the LAN for rogue devices, is commanded by an LLM agent, and is later attacked and hardened by its builder. Currently on the cybersecurity + networks track, on this Ubuntu 24.04 PC (Mac = second node / attacker for lab tests only).
+
+## Working rules
+- Build-first; explain concepts just-in-time (about 1/3 explanation, 2/3 hands-on); tie each build to a SENTINEL feature.
+- Verify, don't assume: a change that looks applied is not proof. Check the service's own log or re-run the real test/attack.
+- Scan and attack only this PC and the home network. Never brute-force real accounts.
+- Never commit `certs/`, `*.key`, `known_devices.json`, `known_bt.json` (enforced by root `.gitignore` since Build 17).
+- End each session with one next step.
+
+## Roadmap (6-week networks/security track)
+1. How networks work: DONE (Builds 1-4: TCP echo, UDP, Wireshark, threaded server)
+2. Python sockets / pub-sub: DONE (multicast with Mac still parked)
+3. Scapy: ARP scanner and rogue-device detector: DONE (Builds 5, 6, 15)
+4. Crypto: CA, TLS, mutual TLS, STRIDE model: DONE (Builds 8-10, rotated in 17)
+5. Attack and defend lab: DONE (Nmap 11, Hydra 12, hardening 13, Suricata 14)
+6. Robot comms: MQTT security (Build 16, ACL verified by user), NEXT: ROS 2 topic hijack + SROS2, then final security report
+Later phases: ROS 2 / Gazebo, hardware (Pi 5), perception (YOLO), RL navigation, OS deep-dive (PREEMPT_RT), LLM agent (tools: navigate_to, capture_image, scan_network, send_alert), final hardening.
+
+## Build log (summary; details in lab-notes.md)
+- Builds 1-6: sockets, TCP/UDP, threads, ARP scan, rogue watcher.
+- Build 8-9: TLS then mutual TLS. Python 3.14 strict X.509 needed CA keyUsage keyCertSign and leaf SAN/EKU.
+- Build 10: STRIDE threat model v1 (`docs/threat-model.md`).
+- Build 11: Nmap recon of own PC. `-sT` vs `-sS` differences; self-scan is not what the LAN sees.
+- Build 12-13: Hydra against own test account, then key-only SSH + ufw + fail2ban. Too-early re-test looked like a failure (restart timing); `sshd -T` + a fresh re-attack settled it.
+- Build 14: Suricata. Default rules ignore scans; custom threshold rule added. `suricata -T` proves the file is valid, not that the live service loaded it; check `/var/log/suricata/suricata.log`.
+- Build 15: ARP-spoof detector (`net/rogue_watch.py`). User confirmed the live test.
+- Build 16: Mosquitto: password auth, TLS on 8883, per-topic ACLs. Verified by the user. Two permission bugs (below).
+- Build 17: CA rotation after a key leak (below).
+
+## Theory notes (taught just-in-time)
+- **CA trust**: a client trusts a server because the server's cert chains to a CA the client already holds. Whoever holds `ca.key` can mint certs that everything trusting that CA accepts. A leaked CA key means the CA is dead, not weakened.
+- **Rotation vs revocation**: for a private lab, rotating (new CA, re-issue, stop trusting the old one) is simpler than CRL/OCSP. Rotation protects services that switched; it does nothing about copies of the old key already public.
+- **Git history is permanent**: `git rm` only stops tracking. Keys stay in every earlier commit and in any clone. Fix = rotate first, purge second (purge needs a force-push).
+- **mTLS**: server sets `CERT_REQUIRED` and loads the CA used to verify client certs. Three negative cases: no cert, cert from another CA, old cert from a retired CA.
+- **Why `.gitignore` in a subfolder is not enough**: patterns apply relative to that folder; `net/.gitignore` containing `certs/` never covered the root `certs/`.
+- **MQTT QoS 0 publish gets no ack**: a silent publish is not proof an ACL allowed or denied it; verify from the subscriber side.
+- **Mosquitto and file access**: the broker runs as user `mosquitto`; it needs read access to passwd/ACL/cert files and traversal rights on every parent directory (so keys under `/home/...` fail). Rewriting the passwd file with `mosquitto_passwd` can reset ownership.
+- **Test hygiene**: a test whose target is not running proves nothing (Connection refused is not a TLS result).
+
+## Debugging log (cause -> fix -> lesson)
+- SSH hardening looked ineffective -> re-ran Hydra before the restart took effect -> verify the live config (`sshd -T`) then re-attack.
+- Suricata rule silent -> running process had loaded rules before `local.rules` was correct -> restart, read `suricata.log`.
+- Mosquitto would not start (pwfile) -> file `root:root 600` -> `chown mosquitto:mosquitto`, `chmod 640`.
+- Mosquitto TLS failed -> certs under `/home` not traversable -> copy to `/etc/mosquitto/certs/` with correct owner.
+- ACL test confusion -> TLS listener replaced 1883; cert SAN is the IP, so connect by IP not `localhost`.
+- 2026-12-13 Private keys found in public GitHub repo (commit f14bdf3: `certs/*.key`, `net/ca.key`, `net/server.key`); no root `.gitignore`. Fix: root `.gitignore`, `git rm --cached`, new CA, re-issued server/client/mosquitto certs, old key files deleted from disk.
+- 2026-12-13 `net/tls_client.py` used `cafile="ca.rst"` (typo) -> now `certs/ca.crt`; TLS echo and mTLS re-tested on the new chain.
+- 2026-12-13 My first rotation test run showed Connection refused for every case because the server never started (unset `$TMPDIR` in my shell). Re-ran properly.
+- 2026-12-13 Mosquitto log is mode 600 `mosquitto:mosquitto`; verified the broker via `openssl s_client` instead.
+- 2026-12-13 A stray root-level `mosquitto.key` from before rotation did not match the new cert; deleted.
+
+## Build 17: CA rotation (2026-12-13) - DONE
+New `Sentinel Lab CA 2` (RSA 3072, `CA:TRUE,pathlen:0`). Leaf certs: server, client, mosquitto (SAN `IP:192.168.0.46`), plus a throwaway Evil CA for negative tests. Verified: valid cert accepted; no cert, evil-CA cert and the old leaked cert all rejected; broker serves new chain, old CA refused. Old key material deleted from disk. Old keys remain in git history until purged.
+Ops notes: new certs live in `certs/` (git-ignored); mosquitto uses copies in `/etc/mosquitto/certs/` (re-copy and restart after any re-issue). Leaf certs expire in 180 days, CA in 365 days.
+
+## Next steps
+1. Decide on purging old keys from public git history (force-push; optional hygiene since the old CA is untrusted).
+2. ROS 2 topic hijack demo, then SROS2 (per-node certs, same ideas as mTLS + MQTT ACLs). Needs ROS 2 Jazzy on this PC.
+3. Update threat model MQTT row to mitigated (user verified ACL), then assemble the final security report from `threat-model.md` + `lab-notes.md`.
+4. Parked: BLE watcher, IPv6 NDP, rogue APs, MAC spoofing, multicast PC<->Mac, `nft`/`iptables` check for the earlier `-sS` filtered result.
