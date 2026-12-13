@@ -38,10 +38,12 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | planned |
 | ROS 2 discovery | Information disclosure | RTPS multicast reveals topics and nodes | Low | `ROS_DOMAIN_ID`, SROS2, separate VLAN | planned |
 | Camera stream | Information disclosure | Plain RTSP/WebRTC sniffed | High | TLS/SRTP, no unencrypted RTSP | planned |
-| MQTT | Spoofing, Tampering | Anonymous publish/subscribe | Medium | Auth, TLS, topic ACLs | planned |
+| MQTT | Spoofing, Tampering | Anonymous publish/subscribe | Medium | Password auth, TLS on 8883 (served cert verified with `openssl s_client`), topic ACLs | partial (Build 16: auth + TLS working; anonymous-rejection and ACL still to be verified end to end) |
 | Echo test server | Information disclosure | Plaintext sniffed | Medium | TLS | mitigated (Build 8) |
 | Echo test server | Spoofing | Unauthorized client connects | High | Mutual TLS | mitigated (Build 9) |
-| SSH on Pi | Spoofing, Elevation | Password brute force | High | Key-only login, ufw, fail2ban | planned |
+| SSH on PC/Pi | Spoofing, Elevation | Password brute force | High | Key-only login (`PasswordAuthentication no` + `KbdInteractiveAuthentication no`, verified via `sshd -T`), ufw (port 22 only), fail2ban | mitigated (Build 13, re-attack confirmed failure) |
+| SSH on PC/Pi | Information disclosure | `nmap -sV` reveals exact version (OpenSSH 10.2p1, confirmed current, no known CVE) | Low | Keep patched; version alone isn't the main risk here | mitigated (patched) |
+| Any network service | Information disclosure (recon) | Port scanning (Nmap) to map open services before attacking | Medium | Suricata IDS with a custom scan-detection rule (20+ SYNs/10s from one source, since default ET rules don't flag recon) | mitigated (Build 14) |
 | LLM agent | Elevation of privilege | Prompt injection via camera text or network data | High | Tool allowlist, argument validation, human confirmation for motion, rate limits | planned |
 | LLM agent | Repudiation | No record of why a tool ran | Medium | Log prompt, tool, arguments, result | planned |
 | Any service | Denial of service | Flooding, Wi-Fi jamming | Medium | Rate limits, local fail-safe stop, physical e-stop | planned |
@@ -50,7 +52,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | `rogue_watch.py` | Tampering, Repudiation | `known_devices.json` edited | Low | File permissions, git-ignored, hash | open |
 | `rogue_watch.py` | Information disclosure | First-run baseline trusts anything present | Medium | Manual review of the baseline | open |
 | Wi-Fi / BLE | Spoofing | Rogue AP or BLE device invisible to ARP | Medium | BLE watcher, `nmcli dev wifi list` | open (parked) |
-| CA keys | Information disclosure | `ca.key` leaked or committed | High | `certs/` git-ignored, keep CA key offline | partial |
+| CA keys | Information disclosure | `ca.key` leaked or committed | High | Root `.gitignore`, keys untracked, CA rotated (Build 17), keep CA key offline | partial (old keys still in public git history; old CA no longer trusted by anything; new CA key still lives on this PC) |
 | Logs | Repudiation | Logs overwritten or lost | Medium | Persistent journald, remote copy | planned |
 
 ## 4. Attacks to demonstrate (feeds the final security report)
@@ -70,3 +72,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 ## Change log
 
 - v1: initial draft after Builds 1-9 (TCP, UDP, threads, ARP scan, rogue watcher, TLS, mutual TLS).
+- v1.1: added recon findings from Build 11 (only port 22 exposed, OpenSSH 10.2p1 confirmed current).
+- v1.2: SSH brute-force row marked mitigated after Build 12-13 (Hydra attack demonstrated, key-only auth + ufw + fail2ban applied, re-attack confirmed rejected; see lab-notes.md for the full diagnostic story, including the false alarm where an in-progress restart briefly made the hardening look ineffective).
+- v1.3: added network recon row, marked mitigated after Build 14 (Suricata installed, custom portscan-detection rule added and verified against a real Nmap scan; see lab-notes.md for the debugging story around a stale running process serving an outdated ruleset).
+- v1.4: CA key leak found during review: private keys (`certs/*.key`, `net/ca.key`) had been committed in f14bdf3 and pushed to the public repo. Untracked and git-ignored; CA rotated (Build 17) and old CA verified as rejected by the mTLS server and the MQTT broker. History not yet purged. MQTT row marked partial after Build 16.
