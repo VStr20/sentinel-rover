@@ -156,3 +156,6 @@ Mosquitto (8883): after copying new `ca.crt`/`mosquitto.crt`/`mosquitto.key` to 
 - Rotation does not undo the leak: old keys stay valid for anyone trusting the old CA and remain in public git history.
 
 **Still open from Build 15/16.** Live ARP-spoof test (needs sudo; `known_devices.json` held an invalid MAC `...:fj:85`); `rogue_watch.py` overwrites the trusted MAC after the first spoof alert, so the attacker is trusted from then on; MQTT anonymous-rejection and ACL tests not yet run; decide whether to purge history (force-push to a public repo) and whether to keep the CA key off this machine.
+
+### Build 17b: history purge (2026-12-13)
+Rewrote history with `git filter-branch` (no `git-filter-repo` installed) to drop `certs/` and the old `net/` CA/server files from every commit, cleared `refs/original` and the reflog, ran `git gc --prune=now`, and force-pushed with `--force-with-lease` pinned to the previous remote SHA. Checks: no key paths in any commit; no private-key blob in the object database; fresh clone of GitHub clean. Gotcha: right after the rewrite the same check still reported the keys, because `refs/original/*` and the reflog kept the old commits alive. Commit hashes changed (f14bdf3 -> 7097922 and everything after). Old key files deleted from disk; backups deleted after verification.

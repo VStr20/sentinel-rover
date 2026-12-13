@@ -55,11 +55,15 @@ Later phases: ROS 2 / Gazebo, hardware (Pi 5), perception (YOLO), RL navigation,
 - 2026-12-13 A stray root-level `mosquitto.key` from before rotation did not match the new cert; deleted.
 
 ## Build 17: CA rotation (2026-12-13) - DONE
-New `Sentinel Lab CA 2` (RSA 3072, `CA:TRUE,pathlen:0`). Leaf certs: server, client, mosquitto (SAN `IP:192.168.0.46`), plus a throwaway Evil CA for negative tests. Verified: valid cert accepted; no cert, evil-CA cert and the old leaked cert all rejected; broker serves new chain, old CA refused. Old key material deleted from disk. Old keys remain in git history until purged.
+New `Sentinel Lab CA 2` (RSA 3072, `CA:TRUE,pathlen:0`). Leaf certs: server, client, mosquitto (SAN `IP:192.168.0.46`), plus a throwaway Evil CA for negative tests. Verified: valid cert accepted; no cert, evil-CA cert and the old leaked cert all rejected; broker serves new chain, old CA refused. Old key material deleted from disk. History purged on 2026-12-13 (see below).
 Ops notes: new certs live in `certs/` (git-ignored); mosquitto uses copies in `/etc/mosquitto/certs/` (re-copy and restart after any re-issue). Leaf certs expire in 180 days, CA in 365 days.
 
+## Build 17b: purge keys from git history (2026-12-13) - DONE
+Steps: bundle backup, `git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch certs net/ca.* net/server.* ...' --prune-empty -- --all`, then delete `refs/original/*`, `git reflog expire --expire=now --all`, `git gc --prune=now`, then `git push --force-with-lease=main:<old-sha>`. Verified: no key paths in any commit, no `BEGIN ... PRIVATE KEY` blob in the object database, and a fresh clone of GitHub shows the same. Backups (which held the keys) deleted afterwards.
+Theory: `filter-branch` leaves the old commits reachable through `refs/original` and the reflog, so the first check after rewriting still "finds" the keys; they are only gone after those refs are deleted and `gc --prune=now` runs. `--force-with-lease` with an explicit expected SHA overwrites only the remote state you last saw, unlike a blind `--force`. Rewriting changes every commit hash from the first touched commit onward; any other clone must be re-cloned (`git fetch && git reset --hard origin/main`).
+Limits: GitHub can still serve old commits by SHA, via forks or caches until its own GC (support can purge on request). That is why rotation, not purge, is what actually protects you.
+
 ## Next steps
-1. Decide on purging old keys from public git history (force-push; optional hygiene since the old CA is untrusted).
-2. ROS 2 topic hijack demo, then SROS2 (per-node certs, same ideas as mTLS + MQTT ACLs). Needs ROS 2 Jazzy on this PC.
-3. Update threat model MQTT row to mitigated (user verified ACL), then assemble the final security report from `threat-model.md` + `lab-notes.md`.
-4. Parked: BLE watcher, IPv6 NDP, rogue APs, MAC spoofing, multicast PC<->Mac, `nft`/`iptables` check for the earlier `-sS` filtered result.
+1. ROS 2 topic hijack demo, then SROS2 (per-node certs, same ideas as mTLS + MQTT ACLs). Needs ROS 2 Jazzy on this PC.
+2. Update threat model MQTT row to mitigated (user verified ACL), then assemble the final security report from `threat-model.md` + `lab-notes.md`.
+3. Parked: BLE watcher, IPv6 NDP, rogue APs, MAC spoofing, multicast PC<->Mac, `nft`/`iptables` check for the earlier `-sS` filtered result.

@@ -52,7 +52,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | `rogue_watch.py` | Tampering, Repudiation | `known_devices.json` edited | Low | File permissions, git-ignored, hash | open |
 | `rogue_watch.py` | Information disclosure | First-run baseline trusts anything present | Medium | Manual review of the baseline | open |
 | Wi-Fi / BLE | Spoofing | Rogue AP or BLE device invisible to ARP | Medium | BLE watcher, `nmcli dev wifi list` | open (parked) |
-| CA keys | Information disclosure | `ca.key` leaked or committed | High | Root `.gitignore`, keys untracked, CA rotated (Build 17), keep CA key offline | partial (old keys still in public git history; old CA no longer trusted by anything; new CA key still lives on this PC) |
+| CA keys | Information disclosure | `ca.key` leaked or committed | High | Root `.gitignore`, keys untracked, CA rotated (Build 17), keep CA key offline | partial (old CA retired and purged from git history; new CA key still lives on this PC, not offline) |
 | Logs | Repudiation | Logs overwritten or lost | Medium | Persistent journald, remote copy | planned |
 
 ## 4. Attacks to demonstrate (feeds the final security report)
@@ -75,4 +75,5 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.1: added recon findings from Build 11 (only port 22 exposed, OpenSSH 10.2p1 confirmed current).
 - v1.2: SSH brute-force row marked mitigated after Build 12-13 (Hydra attack demonstrated, key-only auth + ufw + fail2ban applied, re-attack confirmed rejected; see lab-notes.md for the full diagnostic story, including the false alarm where an in-progress restart briefly made the hardening look ineffective).
 - v1.3: added network recon row, marked mitigated after Build 14 (Suricata installed, custom portscan-detection rule added and verified against a real Nmap scan; see lab-notes.md for the debugging story around a stale running process serving an outdated ruleset).
-- v1.4: CA key leak found during review: private keys (`certs/*.key`, `net/ca.key`) had been committed in f14bdf3 and pushed to the public repo. Untracked and git-ignored; CA rotated (Build 17) and old CA verified as rejected by the mTLS server and the MQTT broker. History not yet purged. MQTT row marked partial after Build 16.
+- v1.4: CA key leak found during review: private keys (`certs/*.key`, `net/ca.key`) had been committed in f14bdf3 and pushed to the public repo. Untracked and git-ignored; CA rotated (Build 17) and old CA verified as rejected by the mTLS server and the MQTT broker. History later purged with filter-branch and force-pushed (v1.5). MQTT row marked partial after Build 16.
+- v1.5: git history rewritten to remove all key material (`certs/`, `net/ca.*`, `net/server.*`); verified in a fresh clone. Residual risk: GitHub may keep old commits reachable by SHA or in forks/caches until its own garbage collection; irrelevant for trust because the old CAs are retired everywhere.
