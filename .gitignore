@@ -1,0 +1,15 @@
+# Private keys, certs, CSRs and CA state - never commit
+certs/
+*.key
+*.csr
+*.srl
+*.crt~
+net/*.crt
+net/*.ext
+# Runtime state (device inventories)
+net/known_devices.json
+net/known_bt.json
+# Python
+__pycache__/
+.venv/
+venv/
