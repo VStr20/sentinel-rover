@@ -63,7 +63,12 @@ Steps: bundle backup, `git filter-branch --index-filter 'git rm -r --cached --ig
 Theory: `filter-branch` leaves the old commits reachable through `refs/original` and the reflog, so the first check after rewriting still "finds" the keys; they are only gone after those refs are deleted and `gc --prune=now` runs. `--force-with-lease` with an explicit expected SHA overwrites only the remote state you last saw, unlike a blind `--force`. Rewriting changes every commit hash from the first touched commit onward; any other clone must be re-cloned (`git fetch && git reset --hard origin/main`).
 Limits: GitHub can still serve old commits by SHA, via forks or caches until its own GC (support can purge on request). That is why rotation, not purge, is what actually protects you.
 
+## Build 18: ROS 2 setup (2026-12-13) - IN PROGRESS
+Environment check (verified, not assumed): the PC runs **Ubuntu 26.04.1 LTS** (not 24.04 as the original plan said), Python 3.14.4, no ROS installed, no NVIDIA GPU (`nvidia-smi` missing), 70 GB free. ROS 2 **Jazzy only supports Ubuntu 24.04**, so it is the wrong target. The ROS apt repo has a `resolute` (26.04) suite and the current release is **Lyrical Luth** (patch release 2026/08/07). Confirmed in the repo index: ros-lyrical-ros-base, demo-nodes-py, sros2, ros2cli, rmw-fastrtps-cpp, rmw-zenoh-cpp, teleop-twist-keyboard, ros-dev-tools. Apt-source package: `ros2-apt-source_1.3.0.resolute_all.deb`. Plan: use Lyrical wherever the plan said Jazzy (commands and SROS2 concepts are the same).
+Theory (just-in-time): ROS 2 nodes talk over DDS/RTPS. Discovery uses UDP multicast on the LAN (same mechanism as the parked multicast build); `ROS_DOMAIN_ID` only partitions traffic, it is not security. SROS2 adds DDS-Security: each node gets a certificate from a CA (same idea as our mTLS/CA work), plus signed permissions saying which topics it may publish/subscribe (same idea as mosquitto ACLs).
+Status: waiting for the user to run the apt install (needs sudo; Claude cannot sudo).
+
 ## Next steps
-1. ROS 2 topic hijack demo, then SROS2 (per-node certs, same ideas as mTLS + MQTT ACLs). Needs ROS 2 Jazzy on this PC.
+1. ROS 2 topic hijack demo, then SROS2 (per-node certs, same ideas as mTLS + MQTT ACLs). Needs ROS 2 Lyrical on this PC (Build 18).
 2. Update threat model MQTT row to mitigated (user verified ACL), then assemble the final security report from `threat-model.md` + `lab-notes.md`.
 3. Parked: BLE watcher, IPv6 NDP, rogue APs, MAC spoofing, multicast PC<->Mac, `nft`/`iptables` check for the earlier `-sS` filtered result.
