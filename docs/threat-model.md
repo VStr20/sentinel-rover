@@ -34,7 +34,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 
 | Component | Threat | How | Impact | Mitigation | Status |
 |---|---|---|---|---|---|
-| `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates | planned |
+| `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates | planned (attack demonstrated, Build 19: rogue node with no credentials controlled the robot) |
 | `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | planned |
 | ROS 2 discovery | Information disclosure | RTPS multicast reveals topics and nodes | Low | `ROS_DOMAIN_ID`, SROS2, separate VLAN | planned |
 | Camera stream | Information disclosure | Plain RTSP/WebRTC sniffed | High | TLS/SRTP, no unencrypted RTSP | planned |
@@ -77,3 +77,4 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.3: added network recon row, marked mitigated after Build 14 (Suricata installed, custom portscan-detection rule added and verified against a real Nmap scan; see lab-notes.md for the debugging story around a stale running process serving an outdated ruleset).
 - v1.4: CA key leak found during review: private keys (`certs/*.key`, `net/ca.key`) had been committed in f14bdf3 and pushed to the public repo. Untracked and git-ignored; CA rotated (Build 17) and old CA verified as rejected by the mTLS server and the MQTT broker. History later purged with filter-branch and force-pushed (v1.5). MQTT row marked partial after Build 16.
 - v1.5: git history rewritten to remove all key material (`certs/`, `net/ca.*`, `net/server.*`); verified in a fresh clone. Residual risk: GitHub may keep old commits reachable by SHA or in forks/caches until its own garbage collection; irrelevant for trust because the old CAs are retired everywhere.
+- v1.6: `/cmd_vel` hijack demonstrated on ROS 2 Lyrical (Build 19); mitigation (SROS2) still planned.

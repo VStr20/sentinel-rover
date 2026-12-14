@@ -66,9 +66,16 @@ Limits: GitHub can still serve old commits by SHA, via forks or caches until its
 ## Build 18: ROS 2 setup (2026-12-13) - IN PROGRESS
 Environment check (verified, not assumed): the PC runs **Ubuntu 26.04.1 LTS** (not 24.04 as the original plan said), Python 3.14.4, no ROS installed, no NVIDIA GPU (`nvidia-smi` missing), 70 GB free. ROS 2 **Jazzy only supports Ubuntu 24.04**, so it is the wrong target. The ROS apt repo has a `resolute` (26.04) suite and the current release is **Lyrical Luth** (patch release 2026/08/07). Confirmed in the repo index: ros-lyrical-ros-base, demo-nodes-py, sros2, ros2cli, rmw-fastrtps-cpp, rmw-zenoh-cpp, teleop-twist-keyboard, ros-dev-tools. Apt-source package: `ros2-apt-source_1.3.0.resolute_all.deb`. Plan: use Lyrical wherever the plan said Jazzy (commands and SROS2 concepts are the same).
 Theory (just-in-time): ROS 2 nodes talk over DDS/RTPS. Discovery uses UDP multicast on the LAN (same mechanism as the parked multicast build); `ROS_DOMAIN_ID` only partitions traffic, it is not security. SROS2 adds DDS-Security: each node gets a certificate from a CA (same idea as our mTLS/CA work), plus signed permissions saying which topics it may publish/subscribe (same idea as mosquitto ACLs).
-Status: waiting for the user to run the apt install (needs sudo; Claude cannot sudo).
+Status: DONE. User ran the install; verified `/opt/ros/lyrical`, `ROS_DISTRO=lyrical`, packages ros-base, demo-nodes-py, sros2, teleop-twist-keyboard, ros-dev-tools. Talker/listener demo passed with zero configuration (the listener heard every "Hello World" message). Discovery sockets seen on UDP 7400/7412/7413 (RTPS), default RMW, no security env vars set.
+
+## Build 19: ROS 2 `/cmd_vel` hijack (2026-12-14) - DONE (attack half)
+Setup (all on this PC, same ROS domain): stand-in robot = `ros2 topic echo /cmd_vel`; legit operator = `ros2 topic pub -r 1 /cmd_vel ... linear.x 0.1`; rogue node = `ros2 topic pub -r 10 /cmd_vel ... linear.x 2.0, angular.z 5.0` with no cert, no credentials. Result: robot executed rogue commands (28 of 36 received messages were the rogue 2.0 m/s; 8 were legit 0.1 m/s). Nothing asked the rogue node who it was. Matches threat-model rows /cmd_vel Spoofing and Tampering.
+Theory: DDS topics are open by default; a publisher only needs the same domain ID and topic name/type. No authentication, no "who is allowed to command". Rate matters: the loudest publisher dominates a topic with no arbitration, which is why a real robot also needs a command-multiplexer/watchdog (threat model: Motors DoS/safety). Next half: SROS2 to block it.
+Not yet tested: doing the same from the Mac (second machine). ufw on this PC allows only port 22, so the Mac's RTPS discovery (UDP 7400+) would be dropped; the same-machine result is the cleaner proof of the missing auth, and the Mac test needs a deliberate ufw rule for the lab.
 
 ## Next steps
-1. ROS 2 topic hijack demo, then SROS2 (per-node certs, same ideas as mTLS + MQTT ACLs). Needs ROS 2 Lyrical on this PC (Build 18).
+
+## Next steps
+1. SROS2: create a keystore and enclaves (robot, operator), enable `ROS_SECURITY_ENABLE=true`, `ROS_SECURITY_STRATEGY=Enforce`, re-run the rogue publisher and confirm it is blocked (Build 20). Reuse the CA ideas; keystore stays git-ignored.
 2. Update threat model MQTT row to mitigated (user verified ACL), then assemble the final security report from `threat-model.md` + `lab-notes.md`.
 3. Parked: BLE watcher, IPv6 NDP, rogue APs, MAC spoofing, multicast PC<->Mac, `nft`/`iptables` check for the earlier `-sS` filtered result.

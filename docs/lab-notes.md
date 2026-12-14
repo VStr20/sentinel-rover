@@ -159,3 +159,11 @@ Mosquitto (8883): after copying new `ca.crt`/`mosquitto.crt`/`mosquitto.key` to 
 
 ### Build 17b: history purge (2026-12-13)
 Rewrote history with `git filter-branch` (no `git-filter-repo` installed) to drop `certs/` and the old `net/` CA/server files from every commit, cleared `refs/original` and the reflog, ran `git gc --prune=now`, and force-pushed with `--force-with-lease` pinned to the previous remote SHA. Checks: no key paths in any commit; no private-key blob in the object database; fresh clone of GitHub clean. Gotcha: right after the rewrite the same check still reported the keys, because `refs/original/*` and the reflog kept the old commits alive. Commit hashes changed (f14bdf3 -> 7097922 and everything after). Old key files deleted from disk; backups deleted after verification.
+
+## 2026-12-14: Builds 18-19, ROS 2 install and `/cmd_vel` hijack
+
+**Environment surprise.** The PC is Ubuntu 26.04.1, not 24.04. Jazzy supports only 24.04; the ROS apt repo has a `resolute` suite and the current distro is Lyrical Luth. Installed `ros-lyrical-{ros-base,demo-nodes-py,sros2,teleop-twist-keyboard}`, `ros-dev-tools` via `ros2-apt-source_1.3.0.resolute_all.deb`. Checked package availability in the repo index before giving the install commands.
+
+**Verify:** `source /opt/ros/lyrical/setup.bash`, `ros2` works, talker/listener demo: every message heard. Discovery sockets on UDP 7400/7412/7413.
+
+**Attack:** stand-in robot echoing `/cmd_vel`, legit publisher 0.1 m/s at 1 Hz, rogue publisher 2.0 m/s + spin at 10 Hz with no credentials. Robot received 8 legit and 28 rogue messages; the rogue commands dominated. Same-machine test; the Mac test is blocked by ufw (only 22 open) until a lab rule is added.
