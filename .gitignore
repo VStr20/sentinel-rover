@@ -13,3 +13,6 @@ net/known_bt.json
 __pycache__/
 .venv/
 venv/
+
+# SROS2 keystore (CA keys, node private keys)
+sros2_keystore/

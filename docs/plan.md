@@ -73,7 +73,19 @@ Setup (all on this PC, same ROS domain): stand-in robot = `ros2 topic echo /cmd_
 Theory: DDS topics are open by default; a publisher only needs the same domain ID and topic name/type. No authentication, no "who is allowed to command". Rate matters: the loudest publisher dominates a topic with no arbitration, which is why a real robot also needs a command-multiplexer/watchdog (threat model: Motors DoS/safety). Next half: SROS2 to block it.
 Not yet tested: doing the same from the Mac (second machine). ufw on this PC allows only port 22, so the Mac's RTPS discovery (UDP 7400+) would be dropped; the same-machine result is the cleaner proof of the missing auth, and the Mac test needs a deliberate ufw rule for the lab.
 
+## Build 20: SROS2 (2026-12-14) - IN PROGRESS
+Done so far: `sros2_keystore/` created with `ros2 security create_keystore` (CA `CN=sros2CA`, 10-year validity), enclaves `/sentinel/robot` and `/sentinel/operator`; keystore added to `.gitignore` (verified with `git check-ignore`); keystore lives in the repo root, never committed.
+Findings: generated governance is strict (unauthenticated participants rejected, discovery + data ENCRYPT, rtps SIGN). Generated permissions are NOT least-privilege: every enclave gets `rt/*` (all topics, publish and subscribe), so an authenticated-but-compromised node could still command the motors. Same lesson as the mosquitto ACL.
+Plan: tighten permissions (robot subscribes only `rt/cmd_vel`; operator publishes `rt/cmd_vel`; both rosout/parameter_events; default DENY), add a `/sentinel/camera` enclave with valid certs but no `cmd_vel` right to test the authenticated-but-unauthorized case. Then run: legit operator works; no-credentials rogue blocked; camera-enclave rogue blocked.
+Theory: DDS-Security = Authentication (cert signed by the keystore CA) + Access control (signed permissions.xml per enclave) + Cryptography (ENCRYPT/SIGN). Topic names are prefixed in DDS: `rt/` topics, `rq/` `rr/` services. Awaiting user decision on the permissions table.
+
 ## Next steps
+
+## Build 20: SROS2 (2026-12-14) - IN PROGRESS
+Done so far: `sros2_keystore/` created with `ros2 security create_keystore` (CA `CN=sros2CA`, 10-year validity), enclaves `/sentinel/robot` and `/sentinel/operator`; keystore added to `.gitignore` (verified with `git check-ignore`); keystore lives in the repo root, never committed.
+Findings: generated governance is strict (unauthenticated participants rejected, discovery + data ENCRYPT, rtps SIGN). Generated permissions are NOT least-privilege: every enclave gets `rt/*` (all topics, publish and subscribe), so an authenticated-but-compromised node could still command the motors. Same lesson as the mosquitto ACL.
+Plan: tighten permissions (robot subscribes only `rt/cmd_vel`; operator publishes `rt/cmd_vel`; both rosout/parameter_events; default DENY), add a `/sentinel/camera` enclave with valid certs but no `cmd_vel` right to test the authenticated-but-unauthorized case. Then run: legit operator works; no-credentials rogue blocked; camera-enclave rogue blocked.
+Theory: DDS-Security = Authentication (cert signed by the keystore CA) + Access control (signed permissions.xml per enclave) + Cryptography (ENCRYPT/SIGN). Topic names are prefixed in DDS: `rt/` topics, `rq/` `rr/` services. Awaiting user decision on the permissions table.
 
 ## Next steps
 1. SROS2: create a keystore and enclaves (robot, operator), enable `ROS_SECURITY_ENABLE=true`, `ROS_SECURITY_STRATEGY=Enforce`, re-run the rogue publisher and confirm it is blocked (Build 20). Reuse the CA ideas; keystore stays git-ignored.
