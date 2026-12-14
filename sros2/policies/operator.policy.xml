@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Operator: may SEND driving commands. May not listen to them. -->
+<policy version="0.2.0" xmlns:xi="http://www.w3.org/2001/XInclude">
+  <enclaves>
+    <enclave path="/sentinel/operator">
+      <profiles>
+        <profile ns="/" node="operator">
+          <topics publish="ALLOW">
+            <topic>cmd_vel</topic>
+            <topic>rosout</topic>
+            <topic>parameter_events</topic>
+          </topics>
+        </profile>
+      </profiles>
+    </enclave>
+  </enclaves>
+</policy>
