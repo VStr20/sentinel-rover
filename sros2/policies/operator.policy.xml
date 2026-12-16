@@ -10,6 +10,10 @@
             <topic>rosout</topic>
             <topic>parameter_events</topic>
           </topics>
+          <!-- NEW: the node's own helper service ("what does this message look like?") -->
+          <services reply="ALLOW">
+            <service>operator/get_type_description</service>
+          </services>
         </profile>
       </profiles>
     </enclave>

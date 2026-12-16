@@ -73,7 +73,7 @@ Setup (all on this PC, same ROS domain): stand-in robot = `ros2 topic echo /cmd_
 Theory: DDS topics are open by default; a publisher only needs the same domain ID and topic name/type. No authentication, no "who is allowed to command". Rate matters: the loudest publisher dominates a topic with no arbitration, which is why a real robot also needs a command-multiplexer/watchdog (threat model: Motors DoS/safety). Next half: SROS2 to block it.
 Not yet tested: doing the same from the Mac (second machine). ufw on this PC allows only port 22, so the Mac's RTPS discovery (UDP 7400+) would be dropped; the same-machine result is the cleaner proof of the missing auth, and the Mac test needs a deliberate ufw rule for the lab.
 
-## Build 20: SROS2 (2026-12-14) - IN PROGRESS
+## Build 20: SROS2 (2026-12-14 to 2026-12-16) - DONE
 Done so far: `sros2_keystore/` created with `ros2 security create_keystore` (CA `CN=sros2CA`, 10-year validity), enclaves `/sentinel/robot` and `/sentinel/operator`; keystore added to `.gitignore` (verified with `git check-ignore`); keystore lives in the repo root, never committed.
 Findings: generated governance is strict (unauthenticated participants rejected, discovery + data ENCRYPT, rtps SIGN). Generated permissions are NOT least-privilege: every enclave gets `rt/*` (all topics, publish and subscribe), so an authenticated-but-compromised node could still command the motors. Same lesson as the mosquitto ACL.
 Plan: tighten permissions (robot subscribes only `rt/cmd_vel`; operator publishes `rt/cmd_vel`; both rosout/parameter_events; default DENY), add a `/sentinel/camera` enclave with valid certs but no `cmd_vel` right to test the authenticated-but-unauthorized case. Then run: legit operator works; no-credentials rogue blocked; camera-enclave rogue blocked.
@@ -85,13 +85,38 @@ Test run 2026-12-14 (user approved the 3 tests) - NOT YET VALID, four mistakes/f
 2. `ros2 topic echo` as the legit robot was blocked by the guard: the CLI creates helper services (`rq/_ros2cli_*/get_type_descriptionRequest`, plus parameter services) that the least-privilege policy does not allow. Security log: "topic not found in allow rule". Lesson: the policy enforced exactly what it said; debug tools need their own rights.
 3. Switched to a small real node, `sros2/tests/cmd_vel_node.py` (listen | send). Two script bugs of mine: `rclpy.create_node()` rejects extra options (use `Node(...)`), and I guessed an argument (`start_type_description_service`) that this rclpy does not have. Check the signature, do not guess.
 4. Even a real rclpy node starts `rq/<node>/get_type_descriptionRequest` / `rr/.../Reply`, blocked by the policy -> node fails to start properly, robot received 0 (still NOT a valid security result).
-Decision pending (asked the user): add only each node's own `get_type_description` service to its policy (`<services reply/request ALLOW>`), cmd_vel rights unchanged.
+User approved (2026-12-16): add only each node's own `get_type_description` service (`<services reply="ALLOW"><service>motor_driver/get_type_description</service>`, same for `operator`). Applied, read back: robot publish = rr/motor_driver/get_type_descriptionReply, parameter_events, rosout; subscribe = rq/motor_driver/get_type_descriptionRequest, cmd_vel. operator: publish cmd_vel, rosout, parameter_events + its own Reply; subscribe only its own Request. Default DENY; signatures verify.
+
+### Build 20 RESULTS (final, valid)
+Setup: `ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce ROS_SECURITY_KEYSTORE=<repo>/sros2_keystore ROS_SECURITY_ENCLAVE_OVERRIDE=<enclave>`; robot = `sros2/tests/cmd_vel_node.py listen`; senders = `... send <x> <secs> [name]`.
+| Test | Who | Result |
+|---|---|---|
+| 1 | operator badge sends, robot badge listens | WORKS: robot received 12 messages, 0 security errors |
+| 2 | stranger, security OFF, sends 2.0 m/s (sender log shows it ran: "publisher created", "done") | BLOCKED: robot received 0 |
+| 3 | robot badge (node `motor_driver`) tries to publish `cmd_vel` | BLOCKED: `[SECURITY Error] rt/cmd_vel topic not found in allow rule`, `create_publisher() could not create data writer`, exit code 3, robot received 0 |
+Not tested: stolen/valid badge used by an attacker (the badge IS the credential, so keystore private keys must stay private), the Mac as attacker (ufw allows only port 22), wire encryption (needs sudo tcpdump to capture and confirm payload is unreadable).
+
+### Debugging story for Build 20 (cause -> fix -> lesson)
+- `create_permission` rejected empty `<services></services>`; old `rt/*` permissions stayed in force -> only a read-back showed it -> remove empty elements. Exit code alone is not proof.
+- `ros2 topic pub --no-daemon` is not a valid flag (only `echo` has it); attacker never started, "0 received" meant nothing -> always check the attacker's own output.
+- `ros2 topic echo` was blocked: CLI tools create helper services the tight policy does not allow -> use small real nodes instead of widening the policy for a debug tool.
+- My test script: `rclpy.create_node()` takes no extra options (use `Node(...)`); I guessed an argument (`start_type_description_service`) this rclpy lacks -> check the signature, do not guess.
+- Every rclpy node starts `get_type_description`; policy needs that one service per node (user approved).
+- Test 3 first "passed" for the wrong reason: script always named the node `operator`, so with the robot badge it died on its helper service before trying to publish. A pass for the wrong reason is not a pass -> added a node-name argument, re-ran, got the real `rt/cmd_vel` denial.
+- Scratchpad `sec.sh` was cleaned between sessions -> recreated (keep helpers in the repo if they matter).
+
+### Theory (Build 20)
+- Authentication = who are you (badge = certificate signed by keystore CA). Authorization = what may you do (signed permissions.xml). Test 2 shows the first, Test 3 shows the second: a node WITH a valid badge still cannot drive if its permissions do not say so.
+- Least privilege applies to helper services too; the policy name must match the node name.
+- Strategy: `Enforce` = refuse to run without valid security. The default `Permissive` falls back to unsecured when the enclave is not found (documented behaviour, not tested here), so use Enforce.
+- The governance file (generated) already requires authentication, encrypts discovery and data, and signs RTPS; that is why the unauthenticated stranger was never even discovered by the robot.
+- Same pattern as earlier builds: mTLS (CA + client cert) and mosquitto ACLs (per-user topic rights).
 Theory: in ROS 2 every node also exposes introspection/helper services (type description, parameters); least-privilege access control must account for them. Roles: reply = serves requests, request = sends them.
 Next (needs user OK): run the real tests with `ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce` and enclave selection: (1) operator + robot work, (2) rogue with no credentials is blocked, (3) wrong-direction test (robot enclave tries to publish cmd_vel) is blocked.
 
 ## Next steps
 
-## Build 20: SROS2 (2026-12-14) - IN PROGRESS
+## Build 20: SROS2 (2026-12-14 to 2026-12-16) - DONE
 Done so far: `sros2_keystore/` created with `ros2 security create_keystore` (CA `CN=sros2CA`, 10-year validity), enclaves `/sentinel/robot` and `/sentinel/operator`; keystore added to `.gitignore` (verified with `git check-ignore`); keystore lives in the repo root, never committed.
 Findings: generated governance is strict (unauthenticated participants rejected, discovery + data ENCRYPT, rtps SIGN). Generated permissions are NOT least-privilege: every enclave gets `rt/*` (all topics, publish and subscribe), so an authenticated-but-compromised node could still command the motors. Same lesson as the mosquitto ACL.
 Plan: tighten permissions (robot subscribes only `rt/cmd_vel`; operator publishes `rt/cmd_vel`; both rosout/parameter_events; default DENY), add a `/sentinel/camera` enclave with valid certs but no `cmd_vel` right to test the authenticated-but-unauthorized case. Then run: legit operator works; no-credentials rogue blocked; camera-enclave rogue blocked.
@@ -103,11 +128,36 @@ Test run 2026-12-14 (user approved the 3 tests) - NOT YET VALID, four mistakes/f
 2. `ros2 topic echo` as the legit robot was blocked by the guard: the CLI creates helper services (`rq/_ros2cli_*/get_type_descriptionRequest`, plus parameter services) that the least-privilege policy does not allow. Security log: "topic not found in allow rule". Lesson: the policy enforced exactly what it said; debug tools need their own rights.
 3. Switched to a small real node, `sros2/tests/cmd_vel_node.py` (listen | send). Two script bugs of mine: `rclpy.create_node()` rejects extra options (use `Node(...)`), and I guessed an argument (`start_type_description_service`) that this rclpy does not have. Check the signature, do not guess.
 4. Even a real rclpy node starts `rq/<node>/get_type_descriptionRequest` / `rr/.../Reply`, blocked by the policy -> node fails to start properly, robot received 0 (still NOT a valid security result).
-Decision pending (asked the user): add only each node's own `get_type_description` service to its policy (`<services reply/request ALLOW>`), cmd_vel rights unchanged.
+User approved (2026-12-16): add only each node's own `get_type_description` service (`<services reply="ALLOW"><service>motor_driver/get_type_description</service>`, same for `operator`). Applied, read back: robot publish = rr/motor_driver/get_type_descriptionReply, parameter_events, rosout; subscribe = rq/motor_driver/get_type_descriptionRequest, cmd_vel. operator: publish cmd_vel, rosout, parameter_events + its own Reply; subscribe only its own Request. Default DENY; signatures verify.
+
+### Build 20 RESULTS (final, valid)
+Setup: `ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce ROS_SECURITY_KEYSTORE=<repo>/sros2_keystore ROS_SECURITY_ENCLAVE_OVERRIDE=<enclave>`; robot = `sros2/tests/cmd_vel_node.py listen`; senders = `... send <x> <secs> [name]`.
+| Test | Who | Result |
+|---|---|---|
+| 1 | operator badge sends, robot badge listens | WORKS: robot received 12 messages, 0 security errors |
+| 2 | stranger, security OFF, sends 2.0 m/s (sender log shows it ran: "publisher created", "done") | BLOCKED: robot received 0 |
+| 3 | robot badge (node `motor_driver`) tries to publish `cmd_vel` | BLOCKED: `[SECURITY Error] rt/cmd_vel topic not found in allow rule`, `create_publisher() could not create data writer`, exit code 3, robot received 0 |
+Not tested: stolen/valid badge used by an attacker (the badge IS the credential, so keystore private keys must stay private), the Mac as attacker (ufw allows only port 22), wire encryption (needs sudo tcpdump to capture and confirm payload is unreadable).
+
+### Debugging story for Build 20 (cause -> fix -> lesson)
+- `create_permission` rejected empty `<services></services>`; old `rt/*` permissions stayed in force -> only a read-back showed it -> remove empty elements. Exit code alone is not proof.
+- `ros2 topic pub --no-daemon` is not a valid flag (only `echo` has it); attacker never started, "0 received" meant nothing -> always check the attacker's own output.
+- `ros2 topic echo` was blocked: CLI tools create helper services the tight policy does not allow -> use small real nodes instead of widening the policy for a debug tool.
+- My test script: `rclpy.create_node()` takes no extra options (use `Node(...)`); I guessed an argument (`start_type_description_service`) this rclpy lacks -> check the signature, do not guess.
+- Every rclpy node starts `get_type_description`; policy needs that one service per node (user approved).
+- Test 3 first "passed" for the wrong reason: script always named the node `operator`, so with the robot badge it died on its helper service before trying to publish. A pass for the wrong reason is not a pass -> added a node-name argument, re-ran, got the real `rt/cmd_vel` denial.
+- Scratchpad `sec.sh` was cleaned between sessions -> recreated (keep helpers in the repo if they matter).
+
+### Theory (Build 20)
+- Authentication = who are you (badge = certificate signed by keystore CA). Authorization = what may you do (signed permissions.xml). Test 2 shows the first, Test 3 shows the second: a node WITH a valid badge still cannot drive if its permissions do not say so.
+- Least privilege applies to helper services too; the policy name must match the node name.
+- Strategy: `Enforce` = refuse to run without valid security. The default `Permissive` falls back to unsecured when the enclave is not found (documented behaviour, not tested here), so use Enforce.
+- The governance file (generated) already requires authentication, encrypts discovery and data, and signs RTPS; that is why the unauthenticated stranger was never even discovered by the robot.
+- Same pattern as earlier builds: mTLS (CA + client cert) and mosquitto ACLs (per-user topic rights).
 Theory: in ROS 2 every node also exposes introspection/helper services (type description, parameters); least-privilege access control must account for them. Roles: reply = serves requests, request = sends them.
 Next (needs user OK): run the real tests with `ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce` and enclave selection: (1) operator + robot work, (2) rogue with no credentials is blocked, (3) wrong-direction test (robot enclave tries to publish cmd_vel) is blocked.
 
 ## Next steps
-1. SROS2: create a keystore and enclaves (robot, operator), enable `ROS_SECURITY_ENABLE=true`, `ROS_SECURITY_STRATEGY=Enforce`, re-run the rogue publisher and confirm it is blocked (Build 20). Reuse the CA ideas; keystore stays git-ignored.
+1. Optional hardening of Build 20: confirm wire encryption with a packet capture (needs sudo), test the Mac as attacker (needs a deliberate ufw lab rule), add a `/sentinel/camera` enclave (valid badge, no cmd_vel right).
 2. Update threat model MQTT row to mitigated (user verified ACL), then assemble the final security report from `threat-model.md` + `lab-notes.md`.
 3. Parked: BLE watcher, IPv6 NDP, rogue APs, MAC spoofing, multicast PC<->Mac, `nft`/`iptables` check for the earlier `-sS` filtered result.

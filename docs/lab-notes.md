@@ -167,3 +167,12 @@ Rewrote history with `git filter-branch` (no `git-filter-repo` installed) to dro
 **Verify:** `source /opt/ros/lyrical/setup.bash`, `ros2` works, talker/listener demo: every message heard. Discovery sockets on UDP 7400/7412/7413.
 
 **Attack:** stand-in robot echoing `/cmd_vel`, legit publisher 0.1 m/s at 1 Hz, rogue publisher 2.0 m/s + spin at 10 Hz with no credentials. Robot received 8 legit and 28 rogue messages; the rogue commands dominated. Same-machine test; the Mac test is blocked by ufw (only 22 open) until a lab rule is added.
+
+## 2026-12-14 to 12-16: Build 20, SROS2 blocks the `/cmd_vel` hijack
+
+Keystore and enclaves (`/sentinel/robot`, `/sentinel/operator`) created with `ros2 security`; least-privilege policies in `sros2/policies/` applied with `create_permission` and read back from the generated `permissions.xml`. Tests with `sros2/tests/cmd_vel_node.py` (security `Enforce`):
+- operator badge -> robot badge: robot received 12/12 messages, 0 security errors.
+- stranger with no badge: sender ran, robot received 0.
+- robot badge trying to publish `cmd_vel`: `[SECURITY Error] rt/cmd_vel topic not found in allow rule`, publisher not created.
+
+Lessons: (1) read back what a tool generated, an exit code is not proof; (2) a test that "passes" for the wrong reason (node name mismatch crashed the sender early) is not a pass: check why it was blocked; (3) tight policies must also cover helper services every node starts (`get_type_description`); (4) the keystore's private keys are now the crown jewels. Full story and theory in `docs/plan.md`.

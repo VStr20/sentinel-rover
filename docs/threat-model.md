@@ -34,8 +34,8 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 
 | Component | Threat | How | Impact | Mitigation | Status |
 |---|---|---|---|---|---|
-| `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates | planned (attack demonstrated, Build 19: rogue node with no credentials controlled the robot) |
-| `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | planned |
+| `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates and per-topic permissions (Enforce) | mitigated (Build 20, same-machine test: no-badge sender ignored, robot-badge publish refused; attack was demonstrated first in Build 19) |
+| `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | partial (Build 20: governance enforces SIGN/ENCRYPT; wire capture not yet done to confirm) |
 | ROS 2 discovery | Information disclosure | RTPS multicast reveals topics and nodes | Low | `ROS_DOMAIN_ID`, SROS2, separate VLAN | planned |
 | Camera stream | Information disclosure | Plain RTSP/WebRTC sniffed | High | TLS/SRTP, no unencrypted RTSP | planned |
 | MQTT | Spoofing, Tampering | Anonymous publish/subscribe | Medium | Password auth, TLS on 8883 (served cert verified with `openssl s_client`), topic ACLs | partial (Build 16: auth + TLS working; anonymous-rejection and ACL still to be verified end to end) |
@@ -78,3 +78,4 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.4: CA key leak found during review: private keys (`certs/*.key`, `net/ca.key`) had been committed in f14bdf3 and pushed to the public repo. Untracked and git-ignored; CA rotated (Build 17) and old CA verified as rejected by the mTLS server and the MQTT broker. History later purged with filter-branch and force-pushed (v1.5). MQTT row marked partial after Build 16.
 - v1.5: git history rewritten to remove all key material (`certs/`, `net/ca.*`, `net/server.*`); verified in a fresh clone. Residual risk: GitHub may keep old commits reachable by SHA or in forks/caches until its own garbage collection; irrelevant for trust because the old CAs are retired everywhere.
 - v1.6: `/cmd_vel` hijack demonstrated on ROS 2 Lyrical (Build 19); mitigation (SROS2) still planned.
+- v1.7: `/cmd_vel` spoofing marked mitigated after SROS2 (Build 20) with three valid tests; tampering row partial pending a packet capture. Residual risks: the keystore private keys are the credential (stored on this PC, git-ignored); stolen-badge and Mac-as-attacker cases untested.

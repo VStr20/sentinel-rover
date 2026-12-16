@@ -8,10 +8,12 @@ from geometry_msgs.msg import Twist
 mode = sys.argv[1]
 x = float(sys.argv[2]) if len(sys.argv) > 2 else 0.1
 secs = float(sys.argv[3]) if len(sys.argv) > 3 else 6.0
+# 4th arg = node name. It must match the name in the badge's policy, or the node
+# is refused its helper service before it can even try to publish.
+name = sys.argv[4] if len(sys.argv) > 4 else ("motor_driver" if mode == "listen" else "operator")
 
 rclpy.init()
-node = Node("motor_driver" if mode == "listen" else "operator",
-            start_parameter_services=False)
+node = Node(name, start_parameter_services=False)
 try:
     if mode == "listen":
         node.create_subscription(Twist, "/cmd_vel",
