@@ -114,6 +114,10 @@ Not tested: stolen/valid badge used by an attacker (the badge IS the credential,
 Theory: in ROS 2 every node also exposes introspection/helper services (type description, parameters); least-privilege access control must account for them. Roles: reply = serves requests, request = sends them.
 Next (needs user OK): run the real tests with `ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce` and enclave selection: (1) operator + robot work, (2) rogue with no credentials is blocked, (3) wrong-direction test (robot enclave tries to publish cmd_vel) is blocked.
 
+## Build 21: camera enclave + final report (2026-12-16) - DONE
+Camera enclave `/sentinel/camera` created (`sros2/policies/camera.policy.xml`: publish `camera/image_raw`, rosout, parameter_events + own `get_type_description` reply). Read back and verified: badge signed by keystore CA (`openssl verify`: OK), permissions signature valid. Test 4 (valid camera badge, node `camera`, tries to publish `cmd_vel`): exit code 3, `[SECURITY Error] rt/cmd_vel topic not found in allow rule`, robot received 0. Proves authorization is enforced separately from authentication.
+Final report written: `docs/security-report.md` (summary table, per-attack findings, cross-cutting "verify, don't assume" lesson, residual risks). Evidence rule used: items the user verified but did not paste (ARP live test, MQTT anonymous/ACL) are labelled "reported by the author, output not recorded", not claimed as observed. Not done: real ARP poisoning, prompt injection (agent not built).
+
 ## Next steps
 
 ## Build 20: SROS2 (2026-12-14 to 2026-12-16) - DONE
@@ -158,6 +162,7 @@ Theory: in ROS 2 every node also exposes introspection/helper services (type des
 Next (needs user OK): run the real tests with `ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce` and enclave selection: (1) operator + robot work, (2) rogue with no credentials is blocked, (3) wrong-direction test (robot enclave tries to publish cmd_vel) is blocked.
 
 ## Next steps
-1. Optional hardening of Build 20: confirm wire encryption with a packet capture (needs sudo), test the Mac as attacker (needs a deliberate ufw lab rule), add a `/sentinel/camera` enclave (valid badge, no cmd_vel right).
+1. Remaining optional hardening of Build 20 (needs the user): wire-encryption packet capture (sudo), Mac as attacker (needs a temporary ufw rule).
+2. Re-run and record MQTT anonymous + ACL tests (user reported done, output not captured) and the live ARP test; fix the rogue_watch "trust after one alert" flaw.
 2. Update threat model MQTT row to mitigated (user verified ACL), then assemble the final security report from `threat-model.md` + `lab-notes.md`.
 3. Parked: BLE watcher, IPv6 NDP, rogue APs, MAC spoofing, multicast PC<->Mac, `nft`/`iptables` check for the earlier `-sS` filtered result.
