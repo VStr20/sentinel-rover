@@ -7,6 +7,8 @@
         <profile ns="/" node="camera">
           <topics publish="ALLOW">
             <topic>camera/image_raw</topic>
+            <!-- NEW: an Image publisher also uses this hidden buffer topic -->
+            <topic>camera/image_raw/_buf_cpu</topic>
             <topic>rosout</topic>
             <topic>parameter_events</topic>
           </topics>

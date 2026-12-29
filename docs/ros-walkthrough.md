@@ -164,7 +164,7 @@ Test 2 deserves a note: the stranger's own program reported success ("publisher 
 ## Part 5c. Three claims tested on 2026-12-30
 - **Enforce vs Permissive:** with a missing badge, `Enforce` exits with `SECURITY ERROR: directory ... does not exist`; `Permissive` starts anyway with no security. Always use `Enforce`.
 - **Node name vs rights:** in one policy file, a node profile `beta` without `cmd_vel` could still publish `cmd_vel` because the generated list is merged per badge. **Permissions belong to the badge, not to the node name.** To separate components, use separate enclaves.
-- **Camera badge:** cannot publish or subscribe `cmd_vel` (confirmed). It could not publish `camera/image_raw` either, because an `Image` publisher also uses a hidden topic `camera/image_raw/_buf_cpu` that the policy did not list. A policy bug, pending fix.
+- **Camera badge:** cannot publish or subscribe `cmd_vel` (confirmed). It could not publish `camera/image_raw` either, because an `Image` publisher also uses a hidden topic `camera/image_raw/_buf_cpu` that the policy did not list. A policy bug, **fixed 2026-12-30** by allowing `camera/image_raw/_buf_cpu`; re-test: publish images ALLOWED, `cmd_vel` publish and subscribe DENIED.
 
 ## Part 6. Self-check questions
 1. What does a node need, by default, to publish on `/cmd_vel`?

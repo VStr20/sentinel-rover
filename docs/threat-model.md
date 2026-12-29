@@ -82,4 +82,5 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.6: `/cmd_vel` hijack demonstrated on ROS 2 Lyrical (Build 19); mitigation (SROS2) still planned.
 - v1.7: `/cmd_vel` spoofing marked mitigated after SROS2 (Build 20) with three valid tests; tampering row partial pending a packet capture. Residual risks: the keystore private keys are the credential (stored on this PC, git-ignored); stolen-badge and Mac-as-attacker cases untested.
 - v1.8: camera enclave added; authenticated-but-unauthorized publish to `/cmd_vel` refused (Build 20, test 4). Final report written: `docs/security-report.md`.
+- v1.10: camera policy fixed (`_buf_cpu` topic allowed); a camera-badge attacker can spoof images but not drive.
 - v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).

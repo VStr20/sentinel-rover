@@ -119,7 +119,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 21 | Camera enclave, final report | done | below |
 | 22 | Guided replay of the ROS part | done | below |
 | 23 | Self-check questions on the ROS part | done, 2 of 7 correct, revisit Q4/Q6/Q7 | below |
-| 23b | Tested my untested claims (Permissive, node name, camera) | done; found camera policy bug | below |
+| 23b | Tested my untested claims (Permissive, node name, camera) | done; camera policy bug found and fixed | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
 
 ---
@@ -240,7 +240,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **B) Does the node name change rights on a topic?** Practice enclave `/practice/two` with one policy file containing two node profiles: `alpha` (may publish `cmd_vel`) and `beta` (may not). Generated `permissions.xml` **merged both into one list for the badge** (`rt/cmd_vel` plus both nodes' helper services). Probe with that badge: node `alpha` ALLOWED to publish `cmd_vel`; node `beta` also **ALLOWED**. **Finding: permissions belong to the badge (enclave), not to the node name.** Per-node profiles inside one enclave give no isolation. To isolate components, give each its own enclave/badge. The node name only matters for the node's own helper-service names. Earlier guide wording ("name must match exactly") is corrected accordingly.
 **C) Hacked camera badge** (node `camera`): `pub cmd_vel` DENIED, `sub cmd_vel` DENIED (so "no access to `cmd_vel` in either direction" is confirmed). But `pub camera/image_raw` was also **DENIED**, `sub camera/image_raw` DENIED (expected for sub). Cause, from the security log: `rt/camera/image_raw/_buf_cpu topic not found in allow rule`. In this ROS version an `Image` publisher also uses a hidden buffer topic `<topic>/_buf_cpu`, which my camera policy did not list. **Bug in my camera policy:** the camera badge cannot publish images at all. My Q7 statement "an attacker can still send fake pictures" was untested and is false for the current policy; it would become true once `camera/image_raw/_buf_cpu` is allowed. Camera test 4 (`cmd_vel` refused) remains valid, but "denied" there is not proof the camera can do its own job.
 **Lessons:** a "denied" result is only meaningful next to an "allowed" control (the camera should have passed its own positive test); one badge = one trust level; untested claims in my own explanations were wrong in 2 of 3 cases.
-**Open:** fix the camera policy (needs user OK) and re-test pub allowed / `cmd_vel` denied.
+**Fix applied (user approved, 2026-12-30):** added `camera/image_raw/_buf_cpu` to `sros2/policies/camera.policy.xml`; re-applied with `create_permission`; read back (7 entries incl. `rt/camera/image_raw/_buf_cpu`); permissions signature verifies. Re-test with the camera badge: `pub camera/image_raw` **ALLOWED** (positive control), `pub cmd_vel` **DENIED**, `sub cmd_vel` **DENIED**. So Q7 is now true: a hacked camera can still publish (fake) images but cannot touch `cmd_vel`. Not tested: an actual image message received by a subscriber; there is no subscriber badge for the camera topic yet.
 
 ---
 
@@ -270,7 +270,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 ---
 
 ## 7. Next steps (update after every step)
-1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). **Pending user OK:** fix `camera.policy.xml` (add `camera/image_raw/_buf_cpu`) and re-test. Optional: retry Q4, Q6, Q7.
+1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT:** re-run and record the anonymous-rejection and ACL tests (needs the `telemetry` password or the user to run three commands); then mark MQTT *mitigated*.
 3. **SROS2 wire check:** packet capture proving payloads are encrypted (needs `sudo tcpdump`).
 4. **Mac as attacker** vs ROS 2: needs a temporary ufw rule and the Mac.
