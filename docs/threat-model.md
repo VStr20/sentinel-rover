@@ -37,6 +37,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates and per-topic permissions (Enforce) | mitigated (Build 20, same-machine test: no-badge sender ignored, robot-badge publish refused; attack was demonstrated first in Build 19) |
 | `/cmd_vel` | Elevation of privilege | A compromised node WITH a valid badge (e.g. camera) tries to drive | High | Per-enclave least-privilege permissions (camera may publish `camera/image_raw` only) | mitigated (Build 20, test 4: valid camera badge refused `rt/cmd_vel`) |
 | `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | partial (Build 20: governance enforces SIGN/ENCRYPT; wire capture not yet done to confirm) |
+| SROS2 policy | Elevation of privilege | Several nodes share one enclave; profiles merge, so a weak node inherits a strong node's topic rights (tested: `beta` published `cmd_vel` with `alpha`'s rights) | Medium | One enclave (badge) per component | mitigated by design (Build 23b; applied: robot, operator, camera each have their own) |
 | ROS 2 discovery | Information disclosure | RTPS multicast reveals topics and nodes | Low | `ROS_DOMAIN_ID`, SROS2, separate VLAN | planned |
 | Camera stream | Information disclosure | Plain RTSP/WebRTC sniffed | High | TLS/SRTP, no unencrypted RTSP | planned |
 | MQTT | Spoofing, Tampering | Anonymous publish/subscribe | Medium | Password auth, TLS on 8883 (served cert verified with `openssl s_client`), topic ACLs | partial (Build 16: auth + TLS working; anonymous-rejection and ACL still to be verified end to end) |
@@ -81,3 +82,4 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.6: `/cmd_vel` hijack demonstrated on ROS 2 Lyrical (Build 19); mitigation (SROS2) still planned.
 - v1.7: `/cmd_vel` spoofing marked mitigated after SROS2 (Build 20) with three valid tests; tampering row partial pending a packet capture. Residual risks: the keystore private keys are the credential (stored on this PC, git-ignored); stolen-badge and Mac-as-attacker cases untested.
 - v1.8: camera enclave added; authenticated-but-unauthorized publish to `/cmd_vel` refused (Build 20, test 4). Final report written: `docs/security-report.md`.
+- v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).
