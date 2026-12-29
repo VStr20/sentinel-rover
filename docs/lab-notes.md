@@ -176,3 +176,6 @@ Keystore and enclaves (`/sentinel/robot`, `/sentinel/operator`) created with `ro
 - robot badge trying to publish `cmd_vel`: `[SECURITY Error] rt/cmd_vel topic not found in allow rule`, publisher not created.
 
 Lessons: (1) read back what a tool generated, an exit code is not proof; (2) a test that "passes" for the wrong reason (node name mismatch crashed the sender early) is not a pass: check why it was blocked; (3) tight policies must also cover helper services every node starts (`get_type_description`); (4) the keystore's private keys are now the crown jewels. Full story and theory in `docs/plan.md`.
+
+## 2026-12-29/30: Build 22, guided replay of the ROS part
+User re-learned the ROS 2 / SROS2 work in six lessons (talker/listener, hijack, practice keystore, default-permissions review, tightening, three tests). Key outputs: minimal policy (only `cmd_vel`) -> node failed with `[SECURITY Error] rt/rosout topic not found in allow rule`; adding `rosout`, `parameter_events`, own `get_type_description` -> exit 0. Three tests: works (12 received) / blocked (0) / blocked (exit 3). Discovery check: robot sees 1 publisher with the operator running, 0 with the badgeless stranger. Full detail in `docs/plan.md` Build 22 and `docs/ros-walkthrough.md`.
