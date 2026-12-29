@@ -63,7 +63,7 @@ No secrets in them, so they are tracked in git.
   <enclaves>
     <enclave path="/sentinel/robot">            <!-- which badge this applies to -->
       <profiles>
-        <profile ns="/" node="motor_driver">    <!-- the node name must match exactly -->
+        <profile ns="/" node="motor_driver">    <!-- the node name is part of its helper-service names -->
           <topics subscribe="ALLOW">
             <topic>cmd_vel</topic>              <!-- may LISTEN to driving commands -->
           </topics>
@@ -97,7 +97,7 @@ python3 cmd_vel_node.py listen|send  [speed]  [seconds]  [node-name]
 - `send`: acts like an operator. Publishes a Twist with `linear.x = speed`, five times a second.
 - It builds a `Node(name, start_parameter_services=False)`. We switch off the parameter services so the node needs only what the policy lists.
 - If creating the subscription or publisher raises an error, it prints `DENIED at creation: ...` and **exits with code 3**. That is how we see "the guard said no".
-- The node name defaults to `motor_driver` for listen and `operator` for send. For the camera and robot tests we pass the name explicitly because **the name must match the policy**.
+- The node name defaults to `motor_driver` for listen and `operator` for send. For the camera and robot tests we pass the name explicitly because the node's own helper service is named after it (observed: a mismatched name made the node fail at that service). Whether the name also affects topic rights was not tested.
 
 ### 2.3 The switch helper (`sros2/tests/sec.sh`)
 Load it with `source sros2/tests/sec.sh`. It defines:
@@ -166,6 +166,6 @@ Test 2 deserves a note: the stranger's own program reported success ("publisher 
 2. Which test shows authentication, and which shows authorization?
 3. Why did the robot receive 0 messages in Test 2 even though the stranger's program ran?
 4. What does `Enforce` change compared with the default?
-5. Why does the policy file have to name the node (`motor_driver`)?
+5. Why does the policy file name the node (`motor_driver`)? (Observed: a wrong name made the node fail on its own helper service. Not tested: whether the name changes the rights on a topic like `cmd_vel`.)
 6. Why did the first Test 3 prove nothing?
 7. What would you do if the camera were compromised? What can the attacker still do with its badge?

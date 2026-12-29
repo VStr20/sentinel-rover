@@ -118,6 +118,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 20 | SROS2 least-privilege + tests | done | below |
 | 21 | Camera enclave, final report | done | below |
 | 22 | Guided replay of the ROS part | done | below |
+| 23 | Self-check questions on the ROS part | done, 2 of 7 correct, revisit Q4/Q6/Q7 | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
 
 ---
@@ -216,6 +217,22 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 **Verified (previously an assumption):** a robot node counted publishers on `/cmd_vel`: **1** while the badge-holding operator ran, **0** while the badgeless stranger ran. The stranger is never discovered, and it receives no error (it prints "publisher created", "done", exit 0).
 **Bugs/mistakes this session:** study-guide claim about Test 2 was an inference until verified (corrected); `plan.md` had duplicated sections from my repeated `replace("## Next steps", ...)` (this file replaces it); Build 18 was still marked "in progress". **Cleanup:** `~/sros2_practice` and `~/practice_robot.policy.xml` are throwaways.
 
+### Build 23: self-check questions on the ROS part (2026-12-30)
+**Goal:** find what did and did not stick from the replay. Questions are at the end of `docs/ros-walkthrough.md`.
+**Answers and marking:**
+| # | Question | User's answer | Mark |
+|---|---|---|---|
+| 1 | What does a node need by default to publish on `/cmd_vel`? | "badge" | partly: a badge is what SROS2 adds; by default only the same domain ID and topic name/type |
+| 2 | Which test shows authentication / authorization? | Test 1 both, Test 2 authentication, Test 3 authorization | correct |
+| 3 | What did the robot see in Test 2, and why does it help? | robot saw nothing | correct on the first half; missing: the attacker gets no error and no clue what blocks it |
+| 4 | What does `Enforce` change? | "encryption" | wrong: Enforce refuses to run if security can't be set up; the default Permissive falls back to no security (documented, not tested here). Encryption is set by the governance file |
+| 5 | Why must the policy name the node? | "so it can send commands; if names don't match it can't" | partly: the name is part of the node's own helper-service names |
+| 6 | Why did the first Test 3 prove nothing? | don't know | explained: node named `operator` died on its helper service before trying `cmd_vel` |
+| 7 | Camera hacked: what can/can't the attacker do? | "only if the node name is there" | wrong: cannot touch `cmd_vel`; can still publish fake `camera/image_raw` (spoofed images could mislead the LLM agent) and flood it |
+**Correction to my own guide:** it said "the policy name must match exactly". What was actually observed: a mismatched node name made the node fail on its own `get_type_description` service. Whether the node name affects topic rights was **not tested**; in the generated `permissions.xml` topic rules sit under the badge (enclave), not the node. Guide edited to say so.
+**Revisit:** Q4 (Enforce vs encryption), Q7 (a limited badge still allows spoofing within its allowed topics), Q6 (a test can pass for the wrong reason).
+**Not proven:** the Permissive fallback; node-name effect on topic rights.
+
 ---
 
 ## 6. Debugging log (all builds, cause -> fix -> lesson)
@@ -244,7 +261,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 ---
 
 ## 7. Next steps (update after every step)
-1. **User:** answer the 7 self-check questions at the end of `docs/ros-walkthrough.md` (questions 2, 3, 7 matter most).
+1. ~~Self-check questions~~ done (Build 23). Optional: retry Q4, Q6, Q7 later; test whether node name affects topic rights; test the Permissive fallback.
 2. **MQTT:** re-run and record the anonymous-rejection and ACL tests (needs the `telemetry` password or the user to run three commands); then mark MQTT *mitigated*.
 3. **SROS2 wire check:** packet capture proving payloads are encrypted (needs `sudo tcpdump`).
 4. **Mac as attacker** vs ROS 2: needs a temporary ufw rule and the Mac.
