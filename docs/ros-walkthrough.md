@@ -132,7 +132,7 @@ ros2 security create_permission sros2_keystore /sentinel/robot sros2/policies/ro
 
 Tests 2 and 3-4 prove different things. Test 2 is about **identity**. Tests 3-4 are about **permission**: a genuine badge is not a licence to drive.
 
-Test 2 deserves a note: the stranger's own program reported success ("publisher created", "done"), yet the robot received nothing. My explanation is that the governance file makes the robot ignore unauthenticated participants, so it never connects to the stranger at all. **That is an inference, not something I observed**; we will check it in Lesson 5 of the replay by looking at what the robot can actually see.
+Test 2 deserves a note: the stranger's own program reported success ("publisher created", "done"), yet the robot received nothing. **Verified (2026-12-29):** a robot node counted the publishers it could see on `/cmd_vel` -- 1 while the badge-holding operator ran, **0** while the badgeless stranger ran. The guard stops the connection at discovery: the robot never learns the stranger exists, and the stranger gets no error telling it why. (Check script: a node calling `count_publishers("/cmd_vel")`.)
 
 ---
 
@@ -153,6 +153,13 @@ Test 2 deserves a note: the stranger's own program reported success ("publisher 
 - A thief who copies a badge: the badge *is* the credential, so `sros2_keystore/` must never leave this PC or enter git.
 - The Mac as an attacker (the firewall allows only port 22, so RTPS from the Mac would be dropped).
 - A packet capture proving the payload is encrypted (needs `sudo tcpdump`).
+
+## Part 5b. Replay results (2026-12-29, with the user)
+- Lesson 1-2: talker/listener; hijack demo (user ran it; numbers from the original run: 8 legit vs 28 rogue).
+- Lesson 3: practice keystore at `~/sros2_practice` (CA key and robot key are the two secrets).
+- Lesson 4: default generated permissions contain `rt/*`, every service and every action: wide open. User noticed the action rules.
+- Lesson 5: first attempt failed because the policy file did not exist (I showed the XML but never created it); the tool failed and the old permissions stayed. After writing a minimal policy (only `cmd_vel`), a node could not start: `[SECURITY Error] rt/rosout topic not found in allow rule`. Adding `rosout`, `parameter_events` and the node's own `get_type_description` fixed it (exit 0). Three allowances are the minimum for any node to start.
+- Lesson 6: user predicted works / blocked / works; actual works / blocked / **blocked**. Test 3: valid badge, no permission to publish.
 
 ## Part 6. Self-check questions
 1. What does a node need, by default, to publish on `/cmd_vel`?
