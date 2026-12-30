@@ -120,6 +120,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 22 | Guided replay of the ROS part | done | below |
 | 23 | Self-check questions on the ROS part | done, 2 of 7 correct, revisit Q4/Q6/Q7 | below |
 | 23b | Tested my untested claims (Permissive, node name, camera) | done; camera policy bug found and fixed | below |
+| 24 | Network change, broker cert re-issue | cert generated; install pending (sudo) | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
 
 ---
@@ -241,6 +242,13 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **C) Hacked camera badge** (node `camera`): `pub cmd_vel` DENIED, `sub cmd_vel` DENIED (so "no access to `cmd_vel` in either direction" is confirmed). But `pub camera/image_raw` was also **DENIED**, `sub camera/image_raw` DENIED (expected for sub). Cause, from the security log: `rt/camera/image_raw/_buf_cpu topic not found in allow rule`. In this ROS version an `Image` publisher also uses a hidden buffer topic `<topic>/_buf_cpu`, which my camera policy did not list. **Bug in my camera policy:** the camera badge cannot publish images at all. My Q7 statement "an attacker can still send fake pictures" was untested and is false for the current policy; it would become true once `camera/image_raw/_buf_cpu` is allowed. Camera test 4 (`cmd_vel` refused) remains valid, but "denied" there is not proof the camera can do its own job.
 **Lessons:** a "denied" result is only meaningful next to an "allowed" control (the camera should have passed its own positive test); one badge = one trust level; untested claims in my own explanations were wrong in 2 of 3 cases.
 **Fix applied (user approved, 2026-12-30):** added `camera/image_raw/_buf_cpu` to `sros2/policies/camera.policy.xml`; re-applied with `create_permission`; read back (7 entries incl. `rt/camera/image_raw/_buf_cpu`); permissions signature verifies. Re-test with the camera badge: `pub camera/image_raw` **ALLOWED** (positive control), `pub cmd_vel` **DENIED**, `sub cmd_vel` **DENIED**. So Q7 is now true: a hacked camera can still publish (fake) images but cannot touch `cmd_vel`. Not tested: an actual image message received by a subscriber; there is no subscriber badge for the camera topic yet.
+
+### Build 24: network change and broker certificate re-issue (2026-12-30)
+**Trigger:** the user moved this PC to a different network. `ip -br addr`: wlp0s20f3 now **192.168.1.17/24** (was 192.168.0.46); old address no longer answers (ping 100% loss). Broker still listening on 8883, ssh/suricata/fail2ban/mosquitto active.
+**Theory:** a TLS client checks that the name it connected to appears in the server certificate (SAN). Our broker cert had only `IP:192.168.0.46`, so connecting to the new IP would fail with `host name verification failed`, and the old IP is unreachable. Tying a certificate to a DHCP-assigned address is fragile; include stable names (`localhost`, `127.0.0.1`) plus the current IP, and expect to re-issue on a network change (or use a DHCP reservation / hostname).
+**Experiment:** new extension file `certs/mosquitto_ext.cnf` (`SAN: DNS:localhost, IP:127.0.0.1, IP:192.168.1.17`, `serverAuth`, `keyUsage critical,digitalSignature,keyEncipherment`); fresh RSA-2048 key (`CN=sentinel-broker`), signed by `Sentinel Lab CA 2`, 180 days (expires 2027-06-28). Generated in the scratch area and checked before installing: `openssl verify` OK; SAN as intended; EKU server auth; key matches cert; hostname check passes for `localhost` and `192.168.1.17` and **fails for the old IP** (correct). Installed to `certs/` (git-ignored). The broker's copy in `/etc/mosquitto/certs/` is **unchanged until the user copies it (needs sudo)**.
+**Other effects of the network change:** `net/rogue_watch.py` needs subnet `192.168.1.0/24`; the baseline in `known_devices.json` belonged to the old network, so the user starts a fresh baseline (the first-run baseline trusts whatever is present, a known weakness). Mac is on the same network (user confirmed), so Mac-based tests are possible. ufw and Suricata (private ranges) are unaffected; Suricata `HOME_NET` was not re-checked.
+**Status:** certificate generated; waiting for the user to install it and restart mosquitto, then I verify with `openssl s_client` and move on to the MQTT ACL checks (Item 2).
 
 ---
 
