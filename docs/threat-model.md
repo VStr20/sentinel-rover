@@ -50,9 +50,9 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | LLM agent | Repudiation | No record of why a tool ran | Medium | Log prompt, tool, arguments, result | planned |
 | Any service | Denial of service | Flooding, Wi-Fi jamming | Medium | Rate limits, local fail-safe stop, physical e-stop | planned |
 | Motors | Denial of service, safety | Link lost while moving | High | Watchdog: stop if no command for N ms | planned |
-| `rogue_watch.py` | Spoofing | Attacker clones a known MAC | Medium | ARP-spoof detector (IP-to-MAC changes) | planned |
+| `rogue_watch.py` | Spoofing | Attacker answers ARP for a trusted device's IP | Medium | Per-network IP-owner check; alerts every scan while it lasts, owner never overwritten (Build 25) | partial (offline tests pass, 18/18; live run and real poisoning not yet done) |
 | `rogue_watch.py` | Tampering, Repudiation | `known_devices.json` edited | Low | File permissions, git-ignored, hash | open |
-| `rogue_watch.py` | Information disclosure | First-run baseline trusts anything present | Medium | Manual review of the baseline | open |
+| `rogue_watch.py` | Information disclosure | Baseline trusts anything present when it is taken | Medium | Explicit `--baseline` flag only for new networks; manual review of the printed list | open |
 | Wi-Fi / BLE | Spoofing | Rogue AP or BLE device invisible to ARP | Medium | BLE watcher, `nmcli dev wifi list` | open (parked) |
 | CA keys | Information disclosure | `ca.key` leaked or committed | High | Root `.gitignore`, keys untracked, CA rotated (Build 17), keep CA key offline | partial (old CA retired and purged from git history; new CA key still lives on this PC, not offline) |
 | Logs | Repudiation | Logs overwritten or lost | Medium | Persistent journald, remote copy | planned |
@@ -84,3 +84,4 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.8: camera enclave added; authenticated-but-unauthorized publish to `/cmd_vel` refused (Build 20, test 4). Final report written: `docs/security-report.md`.
 - v1.10: camera policy fixed (`_buf_cpu` topic allowed); a camera-badge attacker can spoof images but not drive.
 - v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).
+- v1.11: `rogue_watch.py` now keyed by MAC across networks with repeating spoof alerts (Build 25); broker certificate re-issued for the network change (Build 24).

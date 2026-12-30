@@ -120,7 +120,8 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 22 | Guided replay of the ROS part | done | below |
 | 23 | Self-check questions on the ROS part | done, 2 of 7 correct, revisit Q4/Q6/Q7 | below |
 | 23b | Tested my untested claims (Permissive, node name, camera) | done; camera policy bug found and fixed | below |
-| 24 | Network change, broker cert re-issue | cert generated; install pending (sudo) | below |
+| 24 | Network change, broker cert re-issue | done, verified over the wire | below |
+| 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
 
 ---
@@ -248,7 +249,28 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **Theory:** a TLS client checks that the name it connected to appears in the server certificate (SAN). Our broker cert had only `IP:192.168.0.46`, so connecting to the new IP would fail with `host name verification failed`, and the old IP is unreachable. Tying a certificate to a DHCP-assigned address is fragile; include stable names (`localhost`, `127.0.0.1`) plus the current IP, and expect to re-issue on a network change (or use a DHCP reservation / hostname).
 **Experiment (revised at the user's request to cover both networks):** new extension file `certs/mosquitto_ext.cnf` (`SAN: DNS:localhost, IP:127.0.0.1, IP:192.168.1.17, IP:192.168.0.46`, `serverAuth`, `keyUsage critical,digitalSignature,keyEncipherment`); fresh RSA-2048 key (`CN=sentinel-broker`), signed by `Sentinel Lab CA 2`, 180 days (expires 2027-06-28). Generated in the scratch area and checked before installing: `openssl verify` OK; SAN as intended; EKU server auth; key matches cert; hostname/IP checks pass for `localhost`, `127.0.0.1`, `192.168.1.17` and `192.168.0.46`, and **fail for an unlisted IP (10.9.9.9)**, as they should. (First version had only the new IP; the user asked to keep the old one so the cert works on both networks; regenerated before anything was installed.) Trade-off: any name listed is trusted for that cert, so only add networks you actually use; re-issue on a new network. Installed to `certs/` (git-ignored). The broker's copy in `/etc/mosquitto/certs/` is **unchanged until the user copies it (needs sudo)**.
 **Other effects of the network change:** `net/rogue_watch.py` needs subnet `192.168.1.0/24`; the baseline in `known_devices.json` belonged to the old network, so the user starts a fresh baseline (the first-run baseline trusts whatever is present, a known weakness). Mac is on the same network (user confirmed), so Mac-based tests are possible. ufw and Suricata (private ranges) are unaffected; Suricata `HOME_NET` was not re-checked.
-**Status:** certificate generated; waiting for the user to install it and restart mosquitto, then I verify with `openssl s_client` and move on to the MQTT ACL checks (Item 2).
+**Install and verify (2026-12-30):** user copied the certificate to `/etc/mosquitto/certs/` and restarted. Checked: mosquitto active, port 8883 listening, installed copy byte-identical to `certs/`, SAN lists all four names. Over the wire with `openssl s_client`: `localhost` OK, `-verify_ip 127.0.0.1` OK, `-verify_ip 192.168.1.17` OK, unlisted IP rejected (`IP address mismatch`).
+**Bug in my check:** my first IP checks used `-verify_hostname`, which treats `127.0.0.1` as a *name*, and printed `hostname mismatch`. The broker was fine; IPs must be checked with `-verify_ip`. A failing check is only meaningful if the check itself is right.
+**Transient:** the first `git push` failed with `Could not resolve host: github.com` (slow Wi-Fi after the switch: 359 ms to the router). A retry worked.
+**Status:** DONE. Next: MQTT ACL/anonymous checks (Item 2), now with `-h localhost`.
+
+### Build 25: rogue_watch redesign, keyed by MAC, `--baseline` (2026-12-30)
+**Goal:** (user request) keep every device ever seen, old network and new, so alerts still work after switching networks; key the list by MAC; add `--baseline`.
+**Why key by MAC:** a MAC identifies a device across networks; an IP does not (another network can reuse `192.168.1.x` for different devices, which would raise false spoofing alerts). But spoof detection is *about* the IP-to-MAC relation, so the file now stores, per device, the IP it had on each network, and the code derives "who owns this IP on this network" from that.
+**New file format (version 2):** `{"version": 2, "devices": {"<mac>": {"first_seen": ..., "networks": {"192.168.1.0/24": {"ip": ..., "last_seen": ...}}}}}`. The old `{ip: mac}` file is migrated automatically on load (network guessed as the IP's /24, marked `migrated`). The user's real file (21 entries: 14 old network, 7 new) migrated with no device lost (tested on a copy).
+**Behaviour:**
+| Situation | Output |
+|---|---|
+| empty list, or `--baseline`, first scan | `[baseline] ip -> mac`, quietly trusted; later scans alert normally |
+| new MAC | `[ALERT] new device` once, then known |
+| known MAC on a new network | `[info]` (not an alert) |
+| known MAC changed IP (DHCP) | `[info]` |
+| an IP's trusted owner differs from who answers | `[ALERT] possible ARP spoofing`, **every scan**, owner not overwritten, attacker MAC not added |
+**Design changes that came with it (explained to the user):** (1) the old code ended each pass with `known[ip] = mac`, so an attacker alerted once and was trusted afterwards; now the owner of an IP never changes automatically, so the spoof alert repeats (this closes the flaw listed since Build 15). (2) `scan()` returns a list of `(ip, mac)` pairs, not a dict, so when two devices claim one IP both are seen (a dict silently kept only one). (3) file is saved via temp file + rename. (4) `argparse` gives `--help`.
+**Experiment:** `net/test_rogue_watch.py` (offline: fake scans, temp file, no root, real list untouched): 18 checks, **all pass**: migration, round trip, silent when nothing changes, new-device alert once, spoof alert on 3 consecutive scans with owner unchanged and attacker not added, duplicate-IP impostor seen, DHCP move is info, old-network device on new network is info, baseline quiet then newcomer alerts.
+**Known limitations (not fixed):** a device that leaves the network for good still "owns" its old IP, so a legitimate new DHCP client given that IP raises a spoofing alert until the entry is edited out of the JSON (a `--forget` option would solve it); two devices swapping IPs between scans give a false alert; baseline trusts anything present at that moment; the JSON has no integrity protection; **not yet run live** (needs root): user to run `sudo python3 net/rogue_watch.py 192.168.1.0/24` and later on the old network.
+**Free live test:** the old list contains the intentionally invalid MAC `82:fb:7c:57:fj:85` for `192.168.0.106` (the user's earlier test). On the old network the real device at that IP will now trigger `possible ARP spoofing` every scan, a real-network demonstration of the alert. The bogus entry is otherwise ignored.
+**Not proven / open:** live scan with the new code; real ARP poisoning in an isolated lab.
 
 ---
 
@@ -282,7 +304,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 2. **MQTT:** re-run and record the anonymous-rejection and ACL tests (needs the `telemetry` password or the user to run three commands); then mark MQTT *mitigated*.
 3. **SROS2 wire check:** packet capture proving payloads are encrypted (needs `sudo tcpdump`).
 4. **Mac as attacker** vs ROS 2: needs a temporary ufw rule and the Mac.
-5. **`rogue_watch.py`:** fix "trust the attacker after one alert", record the live ARP test, stage a real ARP-spoof in an isolated lab.
+5. **`rogue_watch.py`:** flaw fixed and tested offline (Build 25). Still to do: run it live (new network, then old network where the `.106` test entry should fire a spoof alert), record the output; optional `--forget <mac>`; stage a real ARP-spoof in an isolated lab.
 6. **Key hygiene:** move the CA and SROS2 keystore off the daily PC; set a rotation reminder (leaf 180 days, CA 365).
 7. **Parked:** BLE watcher (`net/bt_watch.py`, bleak), IPv6 NDP, VLAN/guest isolation, rotating MACs, rogue APs (`nmcli dev wifi list`), MAC spoofing, multicast PC<->Mac, the `nft`/`iptables` check for the `-sS` result, Stage 0 leftovers (RTC clock fix, Timeshift snapshot), prompt-injection test once the agent exists.
 8. **After security:** Phase 1 (URDF rover in Gazebo), then hardware.
