@@ -2,6 +2,7 @@
 
 Usage:  sudo python3 rogue_watch.py <subnet> [--baseline]
   e.g.  sudo python3 rogue_watch.py 192.168.1.0/24 --baseline
+        python3 rogue_watch.py --forget aa:bb:cc:dd:ee:ff     (stop the watcher first)
 
 Devices are remembered by MAC address in known_devices.json, together with the
 network(s) they were seen on, so the same list works when you switch networks.
@@ -9,6 +10,7 @@ network(s) they were seen on, so the same list works when you switch networks.
 import argparse
 import ipaddress
 import json
+import re
 import time
 from pathlib import Path
 from scapy.all import ARP, Ether, srp
@@ -96,12 +98,44 @@ def check(current, known, network, baseline=False):
     return known
 
 
+def forget(known, macs):
+    """Remove devices from the trusted list. Returns one message per MAC.
+    Forgetting a device also frees the IPs it owned, so a different device can take them without a spoofing alert."""
+    messages = []
+    for mac in macs:
+        mac = mac.lower()
+        if not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+            messages.append(f"[error] '{mac}' is not a valid MAC address (expected aa:bb:cc:dd:ee:ff)")
+        elif mac not in known["devices"]:
+            messages.append(f"[not found] {mac} is not in the list; nothing changed")
+        else:
+            seen = known["devices"].pop(mac)["networks"]
+            places = ", ".join(f"{entry['ip']} on {net}" for net, entry in seen.items()) or "no network"
+            messages.append(f"[forgot] {mac} (was {places})")
+    return messages
+
+
 def main():
     parser = argparse.ArgumentParser(description="ARP rogue-device watcher")
-    parser.add_argument("subnet", help="subnet to scan, e.g. 192.168.1.0/24")
+    parser.add_argument("subnet", nargs="?", help="subnet to scan, e.g. 192.168.1.0/24")
     parser.add_argument("--baseline", action="store_true",
                         help="trust every device seen in the FIRST scan (quietly), then alert normally")
+    parser.add_argument("--forget", nargs="+", metavar="MAC",
+                        help="remove device(s) from the trusted list and exit (stop the watcher first)")
     args = parser.parse_args()
+
+    if args.forget:
+        if args.subnet or args.baseline:
+            parser.error("--forget cannot be combined with scanning; run it on its own")
+        known = load_known()
+        for line in forget(known, args.forget):
+            print(line)
+        save_known(known)
+        print("Saved. If the watcher was running, stop it BEFORE using --forget: it keeps its own copy "
+              "of the list in memory and would write the forgotten device back on its next scan.")
+        return
+    if not args.subnet:
+        parser.error("a subnet is required (e.g. 192.168.1.0/24), or use --forget MAC")
 
     network = str(ipaddress.ip_network(args.subnet, strict=False))
     known = load_known()
