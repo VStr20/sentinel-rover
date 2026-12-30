@@ -271,6 +271,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **Known limitations (not fixed):** a device that leaves the network for good still "owns" its old IP, so a legitimate new DHCP client given that IP raises a spoofing alert until the entry is edited out of the JSON (a `--forget` option would solve it); two devices swapping IPs between scans give a false alert; baseline trusts anything present at that moment; the JSON has no integrity protection; **not yet run live** (needs root): user to run `sudo python3 net/rogue_watch.py 192.168.1.0/24` and later on the old network.
 **Free live test:** the old list contains the intentionally invalid MAC `82:fb:7c:57:fj:85` for `192.168.0.106` (the user's earlier test). On the old network the real device at that IP will now trigger `possible ARP spoofing` every scan, a real-network demonstration of the alert. The bogus entry is otherwise ignored.
 **Not proven / open:** live scan with the new code; real ARP poisoning in an isolated lab.
+**Bug caught before it shipped (mine):** my first test file hard-coded the router's real MAC (copied from the user's device list). Committing it would have published a real device identifier on a public repo; the commit-and-push call was blocked, which prompted the review. Fix: the test now reads the router's MAC from the local list at run time. Then every one of the 21 real MACs was searched for in all tracked and about-to-be-committed files: no hits. **Lesson:** test fixtures made from real data are private data; scan what you are about to publish for values from your own private files, not just for key blocks. Also: use `git add <named files>`, not `git add -A`.
 
 ---
 
@@ -293,6 +294,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 | 12-16 | Test 3 passed for the wrong reason | node name mismatch crashed it early | node-name argument; rerun | ask *why* it was blocked |
 | 12-16 | `sec.sh` vanished | scratch area cleaned | stored in repo | keep helpers in the repo |
 | 12-16 | Pushed after a "1 private-key line" check | check printed but I didn't read it | verified it was report text | check before pushing |
+| 12-30 | Test file contained a real device MAC (about to be pushed publicly) | fixture copied from private data | read it at run time; searched all files for all 21 real MACs | scan outgoing files for your private values |
 | 12-29 | Practice apply failed | policy file never created | wrote it | tell the user to create files |
 | 12-29 | Minimal-policy node wouldn't start | `rosout` etc. not allowed | add the three start-up minimums | every node needs housekeeping |
 | 12-30 | `plan.md` had duplicate sections | repeated `replace()` on a repeated heading | rewrite | never replace a non-unique heading |
