@@ -121,6 +121,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 23 | Self-check questions on the ROS part | done, 2 of 7 correct, revisit Q4/Q6/Q7 | below |
 | 23b | Tested my untested claims (Permissive, node name, camera) | done; camera policy bug found and fixed | below |
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
+| 27 | SROS2 wire capture | script ready, user to run (sudo) | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -299,7 +300,15 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **Result:** MQTT marked **mitigated** (threat model, report). Caveat: b and c's subscriber side rests on the user's description because I do not have the broker passwords and could not watch Terminal 1 myself.
 **Security finding (new):** the passwords for both MQTT users are weak: short, keyboard-walk style, and the `telemetry` one was pasted in a terminal and in a chat. They would fall to a wordlist attack in seconds (the very attack of Builds 12-13). TLS and ACLs protect the channel and the topics, but not a guessable password. **Fix pending (needs sudo):** long random passwords for both users, restart, re-run the checks. Passwords are deliberately never written into any file in this repo.
 **Mistake caught before it shipped (mine):** my first draft of this chapter quoted the actual password. The commit-and-push call was blocked, nothing was written, and I rewrote it without the secret, then searched all tracked files for passwords. **Lesson:** describe a secret, never quote it; docs go to a public repo.
+**User decisions (2026-12-30):** (1) replacing the weak MQTT passwords: *leave for now*; (2) purging the old SSH-lab password from public git history (commit `a6c04d2` onward, needs a force-push): *leave for now*. Both stay open in section 7 and in the report.
 **Not proven:** TLS rejecting an expired or wrong-name certificate on the broker (only wrong CA/no CA seen); brute-force resistance of MQTT (no fail2ban jail for mosquitto).
+
+### Build 27: SROS2 wire capture (2026-12-30), IN PROGRESS
+**Goal:** prove with a packet capture that SROS2 traffic is unreadable on the network (closes the "tampering / information disclosure" partial in the threat model).
+**Theory:** ROS 2 sends each message as an RTPS packet over UDP; without security the message bytes sit in the packet in plain form. With governance `data_protection ENCRYPT` they should be scrambled. We send a Twist with `linear.x = 1234.5678` and search the capture for the 8-byte little-endian double of that value. Two programs on one machine would use Fast DDS shared memory, which never touches the network, so `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` forces UDP.
+**Design (controls first):** case *plain* (security off): robot must receive messages, capture must contain RTPS packets, marker must be **found** (proves the method can see plaintext). Case *secure* (robot + operator badges, Enforce): robot must still receive, RTPS packets must exist, marker must be **absent**. Also counts how often the text `cmd_vel` is visible (discovery protection is ENCRYPT, so it should disappear when secure).
+**Tools:** `tcpdump` (installed; the user is not in a capture group, so it needs sudo). Script: `sros2/tests/wire_capture.sh` (only tcpdump runs as root; `-Z` hands the capture file back to the user). Captures go to `~/sentinel_wire_capture/` outside the repo (they contain raw LAN UDP traffic) and must be deleted afterwards.
+**Status:** script written and syntax-checked; waiting for the user to run it (needs their sudo password).
 
 ---
 
@@ -332,7 +341,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 
 ## 7. Next steps (update after every step)
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
-2. **MQTT passwords:** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
+2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. **SROS2 wire check:** packet capture proving payloads are encrypted (needs `sudo tcpdump`).
 4. **Mac as attacker** vs ROS 2: needs a temporary ufw rule and the Mac.
 5. **`rogue_watch.py`:** flaw fixed and tested offline (Build 25). Still to do: run it live (new network, then old network where the `.106` test entry should fire a spoof alert), record the output; stage a real ARP-spoof in an isolated lab.
