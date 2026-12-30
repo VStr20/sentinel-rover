@@ -36,7 +36,8 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 |---|---|---|---|---|---|
 | `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates and per-topic permissions (Enforce) | mitigated (Build 20, same-machine test: no-badge sender ignored, robot-badge publish refused; attack was demonstrated first in Build 19) |
 | `/cmd_vel` | Elevation of privilege | A compromised node WITH a valid badge (e.g. camera) tries to drive | High | Per-enclave least-privilege permissions (camera may publish `camera/image_raw` only) | mitigated (Build 20, test 4: valid camera badge refused `rt/cmd_vel`) |
-| `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | partial (Build 20: governance enforces SIGN/ENCRYPT; wire capture not yet done to confirm) |
+| `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | mitigated (Build 27: packet capture, marker speed readable 15/15 with security off, 0 found with SROS2; robot still received; same-machine capture only) |
+| SROS2 handshake | Information disclosure | Eavesdropper reads the signed permissions documents (which topics exist, which badge may publish or subscribe) | Low | None needed for control: documents are signed, so they cannot be changed; accepted | accepted (Build 27: topic names seen 3 times in the secure capture, all inside permissions XML) |
 | SROS2 policy | Elevation of privilege | Several nodes share one enclave; profiles merge, so a weak node inherits a strong node's topic rights (tested: `beta` published `cmd_vel` with `alpha`'s rights) | Medium | One enclave (badge) per component | mitigated by design (Build 23b; applied: robot, operator, camera each have their own) |
 | ROS 2 discovery | Information disclosure | RTPS multicast reveals topics and nodes | Low | `ROS_DOMAIN_ID`, SROS2, separate VLAN | planned |
 | Camera stream | Information disclosure | Plain RTSP/WebRTC sniffed | High | TLS/SRTP, no unencrypted RTSP | planned |
@@ -85,4 +86,5 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.10: camera policy fixed (`_buf_cpu` topic allowed); a camera-badge attacker can spoof images but not drive.
 - v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).
 - v1.11: `rogue_watch.py` now keyed by MAC across networks with repeating spoof alerts (Build 25); broker certificate re-issued for the network change (Build 24).
+- v1.13: wire capture (Build 27) confirms `/cmd_vel` payload encryption; tampering row mitigated; new accepted row for the plaintext permissions documents. Not tested: cross-machine capture, replay of recorded packets.
 - v1.12: MQTT marked mitigated after end-to-end re-test (Build 26); new finding: weak MQTT passwords.

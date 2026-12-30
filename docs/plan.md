@@ -121,7 +121,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 23 | Self-check questions on the ROS part | done, 2 of 7 correct, revisit Q4/Q6/Q7 | below |
 | 23b | Tested my untested claims (Permissive, node name, camera) | done; camera policy bug found and fixed | below |
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
-| 27 | SROS2 wire capture | script ready, user to run (sudo) | below |
+| 27 | SROS2 wire capture | done: marker 15 found plain, 0 found secure | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -303,12 +303,23 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **User decisions (2026-12-30):** (1) replacing the weak MQTT passwords: *leave for now*; (2) purging the old SSH-lab password from public git history (commit `a6c04d2` onward, needs a force-push): *leave for now*. Both stay open in section 7 and in the report.
 **Not proven:** TLS rejecting an expired or wrong-name certificate on the broker (only wrong CA/no CA seen); brute-force resistance of MQTT (no fail2ban jail for mosquitto).
 
-### Build 27: SROS2 wire capture (2026-12-30), IN PROGRESS
+### Build 27: SROS2 wire capture (2026-12-30), DONE
 **Goal:** prove with a packet capture that SROS2 traffic is unreadable on the network (closes the "tampering / information disclosure" partial in the threat model).
 **Theory:** ROS 2 sends each message as an RTPS packet over UDP; without security the message bytes sit in the packet in plain form. With governance `data_protection ENCRYPT` they should be scrambled. We send a Twist with `linear.x = 1234.5678` and search the capture for the 8-byte little-endian double of that value. Two programs on one machine would use Fast DDS shared memory, which never touches the network, so `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` forces UDP.
 **Design (controls first):** case *plain* (security off): robot must receive messages, capture must contain RTPS packets, marker must be **found** (proves the method can see plaintext). Case *secure* (robot + operator badges, Enforce): robot must still receive, RTPS packets must exist, marker must be **absent**. Also counts how often the text `cmd_vel` is visible (discovery protection is ENCRYPT, so it should disappear when secure).
 **Tools:** `tcpdump` (installed; the user is not in a capture group, so it needs sudo). Script: `sros2/tests/wire_capture.sh` (only tcpdump runs as root; `-Z` hands the capture file back to the user). Captures go to `~/sentinel_wire_capture/` outside the repo (they contain raw LAN UDP traffic) and must be deleted afterwards.
-**Status:** script written and syntax-checked; waiting for the user to run it (needs their sudo password).
+**Bug on the first run (mine):** the script died with `AMENT_TRACE_SETUP_FILES: unbound variable`. The script used `set -u` (unset variable = error) and ROS's `setup.bash` reads variables it has not set yet. Fix: `set +u` while sourcing `sec.sh`, then `set -u` again. No capture had started.
+**Result (second run):**
+| case | capture | RTPS packets | robot received | marker bytes found | text `cmd_vel` |
+|---|---|---|---|---|---|
+| plain (security off) | 54,359 B | 132 | 15 | **15** | 2 |
+| secure (Enforce, robot + operator badges) | 119,889 B | 183 | 14 | **0** | 3 |
+CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 15 of 15). SECURE OK (traffic flowed, robot still received 14, the marker is absent). The secure capture is bigger because of the authentication handshake and the extra security data on every packet.
+**Surprise (my prediction was wrong):** I predicted the text `cmd_vel` would be unreadable when secure. It appeared 3 times. I looked at the context instead of ignoring it: the three hits are the signed **permissions documents** (XML) of the robot and the operator, sent in plain text during the authentication handshake (`<topic>rt/cmd_vel</topic>` inside `<allow_rule>`). So the commands are hidden but the *policy* is readable.
+**Theory:** DDS-Security protects different things separately: *authentication* (identity certificates, a handshake), *access control* (signed permissions and governance documents, which each side must be able to check, so they are exchanged first), *data protection* (encryption per topic, `data_protection_kind` ENCRYPT), and *RTPS/discovery protection*. The permissions document is signed (nobody can alter it) but not secret, because the peer needs it to decide what you may do. Encryption of the payload is why the marker disappears. Capture method: `tcpdump` copies packets at the network card; any machine that can see the traffic (same Wi-Fi, a mirrored switch port, a compromised router) can do the same.
+**Consequence:** an eavesdropper cannot read or alter the commands, but learns which topics exist and which badge may use which. That is reconnaissance, not control. Residual risk logged in the threat model.
+**Not proven:** only same-machine traffic was captured (forced UDP over the local interface), not a Mac-to-PC capture across the network; no test of an active attacker who replays recorded packets (SROS2 should reject them, untested).
+**Cleanup:** `rm -rf ~/sentinel_wire_capture` (raw packet captures stay out of the repo).
 
 ---
 
@@ -333,6 +344,8 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 | 12-16 | Pushed after a "1 private-key line" check | check printed but I didn't read it | verified it was report text | check before pushing |
 | 12-30 | Doc draft quoted a real MQTT password (about to be pushed publicly) | wrote the finding with the secret inline | describe, never quote; searched tracked files for passwords | docs are public |
 | 12-30 | Test file contained a real device MAC (about to be pushed publicly) | fixture copied from private data | read it at run time; searched all files for all 21 real MACs | scan outgoing files for your private values |
+| 12-30 | `wire_capture.sh` died: `AMENT_TRACE_SETUP_FILES: unbound variable` | `set -u` plus ROS `setup.bash` reading unset variables | `set +u` around the `source` | strict shell modes and ROS setup files clash |
+| 12-30 | My prediction "`cmd_vel` text invisible when secure" was wrong (3 hits) | permissions XML is signed, not secret, and travels in plaintext in the handshake | read the bytes around each hit | check surprises, do not wave them away |
 | 12-29 | Practice apply failed | policy file never created | wrote it | tell the user to create files |
 | 12-29 | Minimal-policy node wouldn't start | `rosout` etc. not allowed | add the three start-up minimums | every node needs housekeeping |
 | 12-30 | `plan.md` had duplicate sections | repeated `replace()` on a repeated heading | rewrite | never replace a non-unique heading |
@@ -342,7 +355,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 ## 7. Next steps (update after every step)
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
-3. **SROS2 wire check:** packet capture proving payloads are encrypted (needs `sudo tcpdump`).
+3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.
 4. **Mac as attacker** vs ROS 2: needs a temporary ufw rule and the Mac.
 5. **`rogue_watch.py`:** flaw fixed and tested offline (Build 25). Still to do: run it live (new network, then old network where the `.106` test entry should fire a spoof alert), record the output; stage a real ARP-spoof in an isolated lab.
 6. **Key hygiene:** move the CA and SROS2 keystore off the daily PC; set a rotation reminder (leaf 180 days, CA 365).

@@ -7,7 +7,9 @@
 # ~/sentinel_wire_capture/ (outside the repo, never committed). Delete them when you are done.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+set +u                                     # ROS's setup.bash reads variables it has not set yet
 source "$HERE/sec.sh"                      # gives us: secure, insecure, and $N (the test node)
+set -u
 
 OUT="$HOME/sentinel_wire_capture"
 mkdir -p "$OUT"

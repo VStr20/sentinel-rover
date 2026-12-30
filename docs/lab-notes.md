@@ -185,3 +185,6 @@ New network: PC is 192.168.1.17 (was 192.168.0.46). Broker certificate re-issued
 
 ## 2026-12-30: Build 26, MQTT end-to-end re-test
 Anonymous publish over TLS: `Connection Refused: not authorised` (CONNACK 5). No CA file: TLS fails. Wrong password: refused. Port 1883: closed. `telemetry` user: publish to `sentinel/telemetry` delivered to the full-access subscriber; publish to `sentinel/cmd_vel` silently not delivered (QoS 0: no error either way). MQTT marked mitigated; weak passwords found, replacement pending. See `docs/plan.md` Build 26.
+
+## 2026-12-30: Build 27, wire capture of ROS 2 traffic
+`tcpdump -i any udp` while the operator sent `cmd_vel` with a marker speed (1234.5678) to the robot. Security off: 15 of 15 delivered commands readable in the capture. SROS2 Enforce: robot still received 14, marker found 0 times. Surprise: the text `cmd_vel` still showed 3 times in the secure capture; it is the signed permissions XML sent in plaintext during the handshake (policy visible, commands hidden). First run failed on `set -u` vs ROS `setup.bash` (fixed). Details and theory in `docs/plan.md` Build 27.
