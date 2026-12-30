@@ -12,7 +12,7 @@ SENTINEL is a planned patrol rover. Before building the hardware I attacked and 
 | 1 | SSH password brute force (Hydra) cracked a test account in 7 s | Key-only SSH, ufw, fail2ban | Hydra: "does not support password authentication" |
 | 2 | Port scan (Nmap) maps services; default IDS rules did not notice | Custom Suricata rule (20+ SYNs / 10 s) | Alert `POSSIBLE PORT SCAN detected` (sid 1000001) fired on a real scan |
 | 3 | Private keys (incl. the CA key) found committed in a public GitHub repo | New CA, certs re-issued, keys untracked, git history rewritten | Old client cert rejected by mTLS server (`unknown ca`); fresh clone has no key paths |
-| 4 | Anonymous MQTT (plaintext) | Password auth, TLS on 8883, per-topic ACLs | Auth and TLS verified by me; anonymous-rejection and ACL checks reported done by the author, results not recorded |
+| 4 | Anonymous MQTT (plaintext) | Password auth, TLS on 8883, per-topic ACLs | Anonymous, wrong-password and plaintext-port attempts refused (observed); ACL verified from the subscriber side (allowed topic delivered, forbidden dropped; subscriber output described by the author). Weak passwords found, replacement pending |
 | 5 | ROS 2 `/cmd_vel` hijack: a program with no credentials drove the robot | SROS2 keystore, per-node badges, least-privilege permissions, `Enforce` | No-badge sender ignored; robot badge cannot publish `cmd_vel`; a valid camera badge cannot either |
 | 6 | New or changed device on the LAN | `net/rogue_watch.py` (ARP baseline, new-MAC and MAC-change alerts) | Alert logic confirmed in code test; live test reported done by the author, output not recorded |
 
@@ -46,7 +46,9 @@ Attack and defend loop per build; explain concepts only when a build needed them
 - Mosquitto with `allow_anonymous false`, password file, TLS on 8883 using a certificate from the project CA, and per-topic ACLs (a `telemetry` user limited to `sentinel/telemetry`).
 - Two permission bugs found by reading the daemon's own log, not systemd's: password file owned by root (broker could not read it), then certificates under `/home/...` (broker could not traverse the home directory); fixed by copying to `/etc/mosquitto/certs/`.
 - Test hygiene: QoS 0 publishes give no acknowledgement, so silence proves nothing; ACLs must be checked from the subscriber side. Connect by IP, because the certificate name is the IP.
-- Status: partial in the threat model; the author reports the ACL and anonymous-rejection checks passed but the outputs were not recorded. Re-run and record before calling it mitigated.
+- Re-test (Build 26): no credentials -> `not authorised` (CONNACK 5); wrong password -> refused; plaintext port 1883 closed; `telemetry` user: allowed topic delivered, `sentinel/cmd_vel` silently not delivered (QoS 0 gives no error, so this is checked at the subscriber).
+- New finding: the MQTT passwords are weak (short, keyboard-walk style) and one was pasted into a chat. TLS and ACLs do not help against a guessable password; replace both and consider a lockout.
+- Status: mitigated, with the weak-password follow-up open.
 
 ### 3.5 ROS 2 `/cmd_vel` hijack and SROS2 (Builds 18-20)
 - Environment: Ubuntu 26.04 (not 24.04), so ROS 2 Lyrical Luth instead of Jazzy.
@@ -75,7 +77,7 @@ Five of the bugs above shared one shape: something looked applied and was not, o
 - Rule I now apply: after every change, read it back from the running component, and make the attacker prove it actually ran before believing a block.
 
 ## 5. Residual risk and open items
-1. Re-run and record the MQTT anonymous and ACL tests; then mark MQTT mitigated.
+1. Replace the weak MQTT passwords with long random ones and re-test (Build 26 finding).
 2. Capture SROS2 traffic (needs sudo) to confirm payloads are encrypted; test the Mac as attacker with a deliberate temporary ufw rule.
 3. Fix the "trust the attacker after one alert" flaw in `rogue_watch.py`; stage a real ARP-spoof test in an isolated lab.
 4. Move the CA and SROS2 keystore off the daily-use PC (offline), and set a rotation date: leaf certs expire in 180 days, the CA in 365 days.

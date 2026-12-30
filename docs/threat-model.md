@@ -40,7 +40,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | SROS2 policy | Elevation of privilege | Several nodes share one enclave; profiles merge, so a weak node inherits a strong node's topic rights (tested: `beta` published `cmd_vel` with `alpha`'s rights) | Medium | One enclave (badge) per component | mitigated by design (Build 23b; applied: robot, operator, camera each have their own) |
 | ROS 2 discovery | Information disclosure | RTPS multicast reveals topics and nodes | Low | `ROS_DOMAIN_ID`, SROS2, separate VLAN | planned |
 | Camera stream | Information disclosure | Plain RTSP/WebRTC sniffed | High | TLS/SRTP, no unencrypted RTSP | planned |
-| MQTT | Spoofing, Tampering | Anonymous publish/subscribe | Medium | Password auth, TLS on 8883 (served cert verified with `openssl s_client`), topic ACLs | partial (Build 16: auth + TLS working; anonymous-rejection and ACL still to be verified end to end) |
+| MQTT | Spoofing, Tampering | Anonymous publish/subscribe | Medium | Password auth, TLS on 8883 (served cert verified with `openssl s_client`), topic ACLs | mitigated (Build 26: anonymous, wrong-password and plaintext-port attempts refused; ACL: allowed topic delivered, forbidden topic not delivered). Residual: weak passwords (replace), no brute-force lockout for mosquitto |
 | Echo test server | Information disclosure | Plaintext sniffed | Medium | TLS | mitigated (Build 8) |
 | Echo test server | Spoofing | Unauthorized client connects | High | Mutual TLS | mitigated (Build 9) |
 | SSH on PC/Pi | Spoofing, Elevation | Password brute force | High | Key-only login (`PasswordAuthentication no` + `KbdInteractiveAuthentication no`, verified via `sshd -T`), ufw (port 22 only), fail2ban | mitigated (Build 13, re-attack confirmed failure) |
@@ -85,3 +85,4 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.10: camera policy fixed (`_buf_cpu` topic allowed); a camera-badge attacker can spoof images but not drive.
 - v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).
 - v1.11: `rogue_watch.py` now keyed by MAC across networks with repeating spoof alerts (Build 25); broker certificate re-issued for the network change (Build 24).
+- v1.12: MQTT marked mitigated after end-to-end re-test (Build 26); new finding: weak MQTT passwords.

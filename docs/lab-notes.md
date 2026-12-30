@@ -76,7 +76,7 @@ From the Mac (`192.168.0.128`): `hydra -l sentinel-test -P passlist.txt ssh://19
 
 ### Run 2: immediately after hardening — unexpectedly still succeeded
 
-Hydra from the Mac succeeded again in 5 seconds, password `sentinel@1234`. This looked like the hardening had failed outright. Diagnosed methodically instead of guessing:
+Hydra from the Mac succeeded again in 5 seconds, a password the user had chosen (deliberately not recorded here). This looked like the hardening had failed outright. Diagnosed methodically instead of guessing:
 
 | Check | Command | Result |
 |---|---|---|
@@ -182,3 +182,6 @@ User re-learned the ROS 2 / SROS2 work in six lessons (talker/listener, hijack, 
 
 ## 2026-12-30: Builds 24-25, network change, broker cert, rogue_watch redesign
 New network: PC is 192.168.1.17 (was 192.168.0.46). Broker certificate re-issued with SAN `localhost, 127.0.0.1, 192.168.1.17, 192.168.0.46`, installed by the user, verified with `openssl s_client` (`-verify_ip` for IPs; `-verify_hostname` wrongly reports mismatch for an IP). `rogue_watch.py` rewritten: devices keyed by MAC with per-network IPs, `--baseline`, spoof alert repeats and the trusted owner is never overwritten; old file migrated automatically (21 entries kept). Offline tests `net/test_rogue_watch.py`: 18/18 pass. Live run pending. Details in `docs/plan.md` Builds 24-25.
+
+## 2026-12-30: Build 26, MQTT end-to-end re-test
+Anonymous publish over TLS: `Connection Refused: not authorised` (CONNACK 5). No CA file: TLS fails. Wrong password: refused. Port 1883: closed. `telemetry` user: publish to `sentinel/telemetry` delivered to the full-access subscriber; publish to `sentinel/cmd_vel` silently not delivered (QoS 0: no error either way). MQTT marked mitigated; weak passwords found, replacement pending. See `docs/plan.md` Build 26.

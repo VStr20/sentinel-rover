@@ -111,7 +111,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 12-13 | Hydra and SSH hardening | done, re-attack confirmed | lab-notes |
 | 14 | Suricata | done, alert fired | lab-notes |
 | 15 | ARP-spoof detector | logic tested by Claude; live test **reported by user, output not recorded** | below |
-| 16 | MQTT security | auth + TLS verified; ACL/anonymous **reported by user, output not recorded** | below |
+| 16 | MQTT security | auth + TLS + anonymous rejection verified (Build 26); ACL observed by user | below |
 | 17, 17b | CA rotation, history purge | done and verified | below |
 | 18 | ROS 2 Lyrical install | done | below |
 | 19 | `/cmd_vel` hijack | done | below |
@@ -121,6 +121,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 23 | Self-check questions on the ROS part | done, 2 of 7 correct, revisit Q4/Q6/Q7 | below |
 | 23b | Tested my untested claims (Permissive, node name, camera) | done; camera policy bug found and fixed | below |
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
+| 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
 
@@ -160,7 +161,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 ### Build 16: MQTT security
 **Goal:** SENTINEL telemetry/command messaging. **Steps:** mosquitto + clients; anonymous plaintext pub/sub shown insecure; `allow_anonymous false` + password file; TLS on 8883 with a cert from the project CA; per-topic ACLs (user `telemetry` may only write `sentinel/telemetry`; user `sentinel` full access).
 **Bugs and fixes:** (1) broker wouldn't start: passwd file `root:root 600` -> `chown mosquitto:mosquitto`, `chmod 640`; found in `/var/log/mosquitto/mosquitto.log`, not journalctl. (2) TLS failed: certs under `/home/...` not traversable -> copy to `/etc/mosquitto/certs/` with correct owner. (3) `mosquitto_passwd` as root can reset ownership (recurring). (4) TLS listener replaced 1883, so plain `localhost` tests had nothing to connect to. (5) cert SAN is `IP:192.168.0.46`, so connect by IP, not `localhost`. (6) QoS 0 gives no ack, so verify ACLs from a subscriber.
-**Evidence:** credentialed pub/sub worked (user paste); TLS 8883 served the new chain (`openssl s_client`, Build 17). **Reported by the user, output not recorded:** anonymous-rejection and ACL tests. Threat-model row stays **partial** until re-run and recorded.
+**Evidence:** credentialed pub/sub worked (user paste); TLS 8883 served the new chain (`openssl s_client`, Build 17). **Closed in Build 26** (anonymous-rejection and ACL tests re-run and recorded).
 
 ### Build 17: CA rotation after a key leak (2026-12-13)
 **Discovery:** `git ls-files` showed `certs/*.key`, `net/ca.key`, `net/server.key` committed in `f14bdf3` and pushed to a **public** repo; the only `.gitignore` lived in `net/` and never covered root `certs/`.
@@ -282,6 +283,24 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 
 **Bug caught before it shipped (mine):** my first test file hard-coded the router's real MAC (copied from the user's device list). Committing it would have published a real device identifier on a public repo; the commit-and-push call was blocked, which prompted the review. Fix: the test now reads the router's MAC from the local list at run time. Then every one of the 21 real MACs was searched for in all tracked and about-to-be-committed files: no hits. **Lesson:** test fixtures made from real data are private data; scan what you are about to publish for values from your own private files, not just for key blocks. Also: use `git add <named files>`, not `git add -A`.
 
+### Build 26: MQTT end-to-end re-test (2026-12-30)
+**Goal:** turn "reported by the user" into recorded evidence for Build 16's anonymous-rejection and ACL claims.
+**Theory:** MQTT CONNACK code 5 = "not authorised". A QoS 0 publish gets **no acknowledgement**, so a publish that an ACL silently drops looks identical to one that worked: the only proof is on the subscriber side.
+**Setup:** broker on 8883 only (TLS, our CA, cert valid for localhost and both LAN IPs), `allow_anonymous false`, users `sentinel` (full access) and `telemetry` (write only `sentinel/telemetry`). Clients use `-h localhost --cafile certs/ca.crt`.
+**Results:**
+| Check | Result | Evidence |
+|---|---|---|
+| a) no credentials | refused: `Connection Refused: not authorised`, CONNACK 5 | user pasted it; Claude re-ran it, same, exit code 5 |
+| a2) no credentials and no CA file | TLS cannot be established (`Protocol error`) | Claude |
+| a3) real user, wrong password | refused: `not authorised` | Claude |
+| a4) plaintext port 1883 | `Connection refused`; zero listeners | Claude |
+| b) `telemetry` publishes to `sentinel/telemetry` | silent in Terminal 2 (success); **appeared** in the full-access subscriber (`battery 42`) | Terminal 2 pasted; Terminal 1 **described by the user, not pasted** |
+| c) `telemetry` publishes to `sentinel/cmd_vel` | silent in Terminal 2 (no error, as expected for QoS 0); **did not appear** in the subscriber | Terminal 2 pasted; Terminal 1 described by the user |
+**Result:** MQTT marked **mitigated** (threat model, report). Caveat: b and c's subscriber side rests on the user's description because I do not have the broker passwords and could not watch Terminal 1 myself.
+**Security finding (new):** the passwords for both MQTT users are weak: short, keyboard-walk style, and the `telemetry` one was pasted in a terminal and in a chat. They would fall to a wordlist attack in seconds (the very attack of Builds 12-13). TLS and ACLs protect the channel and the topics, but not a guessable password. **Fix pending (needs sudo):** long random passwords for both users, restart, re-run the checks. Passwords are deliberately never written into any file in this repo.
+**Mistake caught before it shipped (mine):** my first draft of this chapter quoted the actual password. The commit-and-push call was blocked, nothing was written, and I rewrote it without the secret, then searched all tracked files for passwords. **Lesson:** describe a secret, never quote it; docs go to a public repo.
+**Not proven:** TLS rejecting an expired or wrong-name certificate on the broker (only wrong CA/no CA seen); brute-force resistance of MQTT (no fail2ban jail for mosquitto).
+
 ---
 
 ## 6. Debugging log (all builds, cause -> fix -> lesson)
@@ -303,6 +322,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 | 12-16 | Test 3 passed for the wrong reason | node name mismatch crashed it early | node-name argument; rerun | ask *why* it was blocked |
 | 12-16 | `sec.sh` vanished | scratch area cleaned | stored in repo | keep helpers in the repo |
 | 12-16 | Pushed after a "1 private-key line" check | check printed but I didn't read it | verified it was report text | check before pushing |
+| 12-30 | Doc draft quoted a real MQTT password (about to be pushed publicly) | wrote the finding with the secret inline | describe, never quote; searched tracked files for passwords | docs are public |
 | 12-30 | Test file contained a real device MAC (about to be pushed publicly) | fixture copied from private data | read it at run time; searched all files for all 21 real MACs | scan outgoing files for your private values |
 | 12-29 | Practice apply failed | policy file never created | wrote it | tell the user to create files |
 | 12-29 | Minimal-policy node wouldn't start | `rosout` etc. not allowed | add the three start-up minimums | every node needs housekeeping |
@@ -312,7 +332,7 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 
 ## 7. Next steps (update after every step)
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
-2. **MQTT:** re-run and record the anonymous-rejection and ACL tests (needs the `telemetry` password or the user to run three commands); then mark MQTT *mitigated*.
+2. **MQTT passwords:** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. **SROS2 wire check:** packet capture proving payloads are encrypted (needs `sudo tcpdump`).
 4. **Mac as attacker** vs ROS 2: needs a temporary ufw rule and the Mac.
 5. **`rogue_watch.py`:** flaw fixed and tested offline (Build 25). Still to do: run it live (new network, then old network where the `.106` test entry should fire a spoof alert), record the output; stage a real ARP-spoof in an isolated lab.
