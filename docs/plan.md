@@ -173,6 +173,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
+| 31 | Stolen badge | in progress: control works | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -792,6 +793,21 @@ sudo rm -rf net/__pycache__        # created by running Python as root
 **Audit (2026-12-31):** the user asked whether everything was recorded. Found and fixed: the theory index stopped at Build 22, the Build 25 status was out of date, and Builds 7, 10 and 23 had no commands entry.
 **Merge (2026-12-31):** the separate command log was folded into the build chapters above and removed, so there is one master file. Added from the original plan: project history, file map, Build 7, and the SSH, Suricata and MQTT debugging steps. Checking against the live settings found that `PermitRootLogin no` was recorded but never set.
 **Cannot be recovered:** output of Builds 1-4, the first live ARP test, the MQTT subscriber's side, and the alert lines from the live watcher run.
+
+### Build 31: stolen badge (2026-12-31), IN PROGRESS
+**Goal:** find out what a copied operator badge allows, and how to cancel it.
+**Theory:** a badge is a certificate, its private key and a signed permission file. The robot checks that they are valid; it cannot tell who holds them.
+**User's predictions:** (1) the robot will not obey a copied badge; (2) making a new operator badge from the same CA stops the stolen one.
+**Setup:** throwaway keystore in `~/sentinel_badge_lab/keystore` (outside the repo, owner-only), with the same robot and operator policies as the real one.
+```
+export ROS_SECURITY_KEYSTORE=~/sentinel_badge_lab/keystore
+source sros2/tests/sec.sh
+ros2 security create_keystore ~/sentinel_badge_lab/keystore
+ros2 security create_enclave ~/sentinel_badge_lab/keystore /sentinel/robot       # and /sentinel/operator
+ros2 security create_permission ~/sentinel_badge_lab/keystore /sentinel/robot sros2/policies/robot.policy.xml    # and operator
+```
+**Control:** real operator badge to robot: 9 received, 0 security errors. So a later "0 received" will mean something.
+**Next:** the user runs the sender with a copied badge.
 
 ---
 
