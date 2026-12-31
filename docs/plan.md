@@ -173,7 +173,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
-| 31 | Stolen badge | in progress: control works | below |
+| 31 | Stolen badge | in progress: robot obeys a copied badge; cancelling it is next | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -807,7 +807,15 @@ ros2 security create_enclave ~/sentinel_badge_lab/keystore /sentinel/robot      
 ros2 security create_permission ~/sentinel_badge_lab/keystore /sentinel/robot sros2/policies/robot.policy.xml    # and operator
 ```
 **Control:** real operator badge to robot: 9 received, 0 security errors. So a later "0 received" will mean something.
-**Next:** the user runs the sender with a copied badge.
+**Test 1, stolen copy (run by the user):** only the operator's badge folder was copied (no CA key), and the sender read its badge from the copy.
+```
+cp -rL ~/sentinel_badge_lab/keystore/enclaves/sentinel/operator ~/sentinel_badge_lab/stolen/enclaves/sentinel/
+robot_listen 12 ~/sentinel_badge_lab/stolen.log
+( export ROS_SECURITY_KEYSTORE=~/sentinel_badge_lab/stolen; secure /sentinel/operator; python3 "$N" send 1.5 4 operator )
+grep -c RECEIVED ~/sentinel_badge_lab/stolen.log
+```
+**Result:** the robot received 9 commands at the thief's speed (1.5; the control used 0.5), 0 security errors. **Prediction 1 was wrong:** the robot obeys. A valid badge works for whoever holds it, and nothing is logged as unusual.
+**Next:** test 2, does a new operator badge from the same CA stop the stolen one?
 
 ---
 
