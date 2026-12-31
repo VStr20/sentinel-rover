@@ -64,7 +64,7 @@ Attack and defend loop per build; explain concepts only when a build needed them
 | Camera badge (valid) tries to publish `cmd_vel` | refused, same error, robot received 0 |
 
 - Mistakes and lessons: `create_permission` rejected an invalid policy but left the old permissive one in place (only a read-back showed it); a test script crashed on a name mismatch and made a block look successful for the wrong reason; I guessed an API argument that did not exist. Authentication and authorization are separate: a valid badge is not a licence to drive.
-- Status: spoofing mitigated (same-machine test). Reading commands off the network: mitigated (Build 27 capture; the signed permission files stay readable, which is accepted). Not tested: altered or replayed packets, a stolen badge, an attacker on another machine.
+- Status: spoofing mitigated (same-machine test). Reading commands off the network: mitigated (Build 27 capture; the signed permission files stay readable, which is accepted). A stolen badge works until it is revoked (Build 31). Not tested: altered or replayed packets, an attacker on another machine.
 
 ### 3.6 Rogue devices and ARP spoofing (Builds 5, 6, 15, 25, 29)
 - `net/rogue_watch.py` scans every 30 s, remembers devices by MAC across networks, and alerts on new devices and on a second device answering for a trusted address. An early flaw (it trusted the attacker after one alert) was fixed in Build 25.
@@ -96,7 +96,7 @@ Several of the bugs above shared one shape: something looked applied and was not
 
 **Not tested**
 6. An attacker on another machine against ROS 2 (the Mac has no ROS 2), and altered or replayed packets.
-7. A stolen badge.
+7. ~~A stolen badge.~~ Tested in Build 31: it works until it is put on a revocation list. Theft is not detected.
 8. The ARP variant where the attacker has no address of its own.
 9. The unexplained "filtered" result from the Build 11 self-scan.
 

@@ -137,6 +137,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | SAN and IP addresses | a certificate is valid only for the names and IPs it lists; check IPs with `-verify_ip` | 24 |
 | Atomic save | write a temp file, then rename, so a crash cannot leave half a file | 25 |
 | Control test | prove the method can see plaintext before trusting "nothing found" | 27 |
+| Revocation | a new badge does not cancel an old one; a signed list (CRL) does, and it must be renewed | 31 |
 | Signed is not secret | permission files cannot be changed but can be read | 27 |
 | File modes and links | `600` = owner only; check a link's target with `stat -L` | 28 |
 | Network namespaces | separate network stacks in one PC; a bridge with no uplink keeps a lab isolated | 29 |
@@ -173,7 +174,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
-| 31 | Stolen badge | in progress: robot obeys a copied badge, even after a new one is issued; cancelling it is next | below |
+| 31 | Stolen badge | done: a copied badge works, even after a new one is issued; only the revocation list stops it | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -794,7 +795,7 @@ sudo rm -rf net/__pycache__        # created by running Python as root
 **Merge (2026-12-31):** the separate command log was folded into the build chapters above and removed, so there is one master file. Added from the original plan: project history, file map, Build 7, and the SSH, Suricata and MQTT debugging steps. Checking against the live settings found that `PermitRootLogin no` was recorded but never set.
 **Cannot be recovered:** output of Builds 1-4, the first live ARP test, the MQTT subscriber's side, and the alert lines from the live watcher run.
 
-### Build 31: stolen badge (2026-12-31), IN PROGRESS
+### Build 31: stolen badge (2026-12-31), DONE
 **Goal:** find out what a copied operator badge allows, and how to cancel it.
 **Theory:** a badge is a certificate, its private key and a signed permission file. The robot checks that they are valid; it cannot tell who holds them.
 **User's predictions:** (1) the robot will not obey a copied badge; (2) making a new operator badge from the same CA stops the stolen one.
@@ -823,7 +824,25 @@ ros2 security create_permission ~/sentinel_badge_lab/keystore /sentinel/operator
 ```
 **Checked:** the two certificates have different fingerprints and the same issuer (`CN=sros2CA`), so the badge really was replaced.
 **Result:** new badge 9 received, stolen badge **also 9**, 0 security errors. **Prediction 2 was wrong:** issuing a new badge does not cancel the old one. Both are signed by the CA the robot trusts, and the stolen one is valid until December 2036.
-**Next:** test 3, cancel the stolen badge.
+**Test 3, revocation list (run by the user):** the CA signs a list of cancelled badges, and the robot reads it from `crl.pem` in its own badge folder. `ca/ca.cnf` holds the settings (`database`, `crlnumber`, `default_md = sha256`, `default_crl_days = 30`), next to an empty `ca/index.txt` and a `ca/crlnumber` containing `01`.
+```
+cd ~/sentinel_badge_lab
+CA="-config ca/ca.cnf -cert keystore/public/ca.cert.pem -keyfile keystore/private/ca.key.pem"
+openssl ca $CA -revoke stolen/enclaves/sentinel/operator/cert.pem
+openssl ca $CA -gencrl -out ca/crl.pem
+cp ca/crl.pem keystore/enclaves/sentinel/robot/crl.pem
+```
+**Result:** new badge 9 received, stolen badge **0**. The serial on the list matches the stolen badge, not the new one.
+**Test 4, bad and expired lists (scratch copies):** with rubbish in `crl.pem`, or with a list past its `Next Update` date, the robot **does not start at all**, so even the good badge gets 0. That is safe but stops the robot, so the list must be renewed on time.
+| Situation | New badge | Stolen badge |
+|---|---|---|
+| Badge copied | not made yet | 9 |
+| New badge issued | 9 | 9 |
+| Stolen badge revoked | 9 | 0 |
+| List expired | 0 (robot will not start) | not run |
+
+**If a badge is stolen:** make a new badge, revoke the old one, put the list on every robot and node, restart them. If the CA key itself is stolen, a list does not help: replace the CA (Build 17).
+**Limits:** the robot logged nothing about the refused thief, so theft can go unnoticed. The list protects only the nodes that have it. Not tested: whether a running robot picks up a new list without a restart, or keeps going when its list expires. The real keystore has no list, because no badge is revoked.
 
 ---
 
@@ -861,7 +880,7 @@ ros2 security create_permission ~/sentinel_badge_lab/keystore /sentinel/operator
 ---
 
 ## 7. Next steps (update after every step)
-**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) stolen badge, (b) ARP variant C, (c) ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
+**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) ~~stolen badge~~ done (Build 31), (b) **next:** ARP variant C, (c) ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.

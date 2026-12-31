@@ -38,6 +38,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | `/cmd_vel` | Elevation of privilege | A compromised node WITH a valid badge (e.g. camera) tries to drive | High | Per-enclave least-privilege permissions (camera may publish `camera/image_raw` only) | mitigated (Build 20, test 4: valid camera badge refused `rt/cmd_vel`) |
 | `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | mitigated (Build 27: packet capture, marker speed readable 15/15 with security off, 0 found with SROS2; robot still received; same-machine capture only) |
 | SROS2 handshake | Information disclosure | Eavesdropper reads the signed permissions documents (which topics exist, which badge may publish or subscribe) | Low | None needed for control: documents are signed, so they cannot be changed; accepted | accepted (Build 27: topic names seen 3 times in the secure capture, all inside permissions XML) |
+| SROS2 badges | Spoofing | A copied badge (certificate and key) is used by an attacker | High | Owner-only key files; revocation list `crl.pem` on each node; new CA if the CA key leaks | partial (Build 31: the robot obeys a copied badge, a new badge does not cancel it, a revocation list does; theft is not detected, and an expired list stops the robot from starting) |
 | SROS2 policy | Elevation of privilege | Several nodes share one enclave; profiles merge, so a weak node inherits a strong node's topic rights (tested: `beta` published `cmd_vel` with `alpha`'s rights) | Medium | One enclave (badge) per component | mitigated by design (Build 23b; applied: robot, operator, camera each have their own) |
 | ROS 2 discovery | Information disclosure | RTPS multicast reveals topics and nodes | Low | `ROS_DOMAIN_ID`, SROS2, separate VLAN | planned |
 | Camera stream | Information disclosure | Plain RTSP/WebRTC sniffed | High | TLS/SRTP, no unencrypted RTSP | planned |
@@ -87,6 +88,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.10: camera policy fixed (`_buf_cpu` topic allowed); a camera-badge attacker can spoof images but not drive.
 - v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).
 - v1.11: `rogue_watch.py` now keyed by MAC across networks with repeating spoof alerts (Build 25); broker certificate re-issued for the network change (Build 24).
+- v1.16: stolen badge tested (Build 31); new row for SROS2 badges.
 - v1.15: ARP-spoof lab (Build 29): scan bug fixed, spoofing detected live; new row for single-host ARP poisoning with `gateway_check.py`.
 - v1.14: key hygiene audit (Build 28): SROS2 keystore tightened from group/world-readable to owner-only; stray pre-rotation keys deleted. CA keys still on the daily PC.
 - v1.13: wire capture (Build 27) confirms `/cmd_vel` payload encryption; tampering row mitigated; new accepted row for the plaintext permissions documents. Not tested: cross-machine capture, replay of recorded packets.
