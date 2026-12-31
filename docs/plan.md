@@ -123,7 +123,8 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
 | 27 | SROS2 wire capture | done: marker 15 found plain, 0 found secure | below |
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
-| 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run, lab teardown pending | below |
+| 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
+| 30 | Security track summary | report v2 and `docs/command-log.md` written | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -333,7 +334,7 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **Part 2, rotation checker (2026-12-31):** `net/cert_expiry.sh [warn-days]` prints days left for each TLS and SROS2 certificate (public files only, never a key) and exits 1 if one is expired or inside the warning window (default 60 days). Tested both paths: threshold 400 flagged the 5 TLS certificates and exited 1; threshold 60 exited 0. First run: `ca.crt` 347 days left, server and client 162, broker 179 (installed copy matches); SROS2 CA and enclaves about 3,630 days (they are issued for 10 years, TLS ones for 6 to 12 months). So the TLS certificates are the ones that will expire first (June 2027). Renewal plan: re-issue leaf certificates by about April 2027 and the CA by about October 2027 (then re-issue every leaf under it). Run the checker now and then, for example monthly.
 **Still open:** (a) move the CA keys (`certs/ca.key`, `evil_ca.key`, SROS2 `private/ca.key.pem`) to offline storage (needs a USB stick or a second machine; they are only needed to issue new certificates, badges or permissions); (b) ~~rotation reminders~~ checker written, an automatic schedule (cron) not set; (c) the enclave keys must stay with their component.
 
-### Build 29: ARP-spoof lab (2026-12-31), IN PROGRESS
+### Build 29: ARP-spoof lab (2026-12-31), DONE (variant C not run)
 **Goal:** test `rogue_watch.py` against real ARP spoofing without touching the home network.
 **Lab:** four network namespaces (`gw`, `victim`, `mon`, `atk`) joined by veth cables to a bridge `br-lab` with no uplink; built by the user, isolation checked with `bridge link`. `net/lab/monitor.py` runs the real `scan()` and `check()` with a throwaway device list.
 **Theory:** ARP has no authentication, so a host believes a forged reply. `scan()` sees only answers to its own question; it does not see what other hosts believe.
@@ -350,7 +351,12 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **`net/gateway_check.py` (option 1):** compares the gateway's MAC in this machine's own ARP table with the MAC saved by `rogue_watch.py`. Read-only, no sudo on a normal host. Exit 0 match, 1 mismatch, 2 could not check (never reported as ok). On the PC: real router ok; deliberately wrong trusted MAC alerts; missing list and missing ARP entry give "cannot check".
 **Lab proof (run by the user):** table flushed, gateway pinged: `[ok]` twice; one forged reply sent: `[ALERT]`. The clean result first shows that the packet caused the alert. An earlier alert without a clean "before" was not counted as proof.
 **Observation:** the forged reply named the monitor's IP, yet the victim was poisoned too, because the Ethernet frame was a broadcast.
-**Limits:** `gateway_check.py` protects only the host it runs on, runs once per call (no schedule yet), and trusts the baseline. The final monitor alert was caused by the listener answering the scan, not by the victim's poisoned table. Variant C not run.
+**Limits:** `gateway_check.py` protects only the host it runs on, runs once per call (no schedule yet), and trusts the baseline. The final monitor alert was caused by the listener answering the scan, not by the victim's poisoned table. Variant C not run. **Teardown:** namespaces and bridge removed by the user, checked.
+**Bug (mine):** I told the user to stop the listener with `sudo kill %1`. `%1` is a shell job number that `sudo` cannot see, so it kept running. Stop it with `fg` then Ctrl+C, or by process number.
+
+### Build 30: closing the security track (2026-12-31)
+**Report v2** (`docs/security-report.md`): results through Build 29, and open items split into accepted, unfinished, untested and waiting for later phases. **`docs/command-log.md`:** commands, results, bugs and fixes for every build. Commands that were never recorded are marked as such, passwords are placeholders, and attack steps are described rather than listed.
+**Next:** Phase 1, the simulated rover.
 
 ---
 
@@ -391,7 +397,7 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.
 4. **Mac as attacker** vs ROS 2: *skipped for now (2026-12-31)*: the Mac has no ROS 2 installed (would need Docker or a native install). Also needs a temporary ufw rule for the Mac's IP only, removed afterwards. Would also cover the cross-machine capture and the packet-replay gap from Build 27.
-5. **`rogue_watch.py`:** live run on the new network (2026-12-31): the user reports the real list now holds 25 devices (22 before the move), and predicted correctly that a phone joining after start-up gives `[ALERT] new device` (unknown MAC), not `[info]` (known MAC, new network or IP). The terminal output itself was not pasted, so the alert lines are not recorded. Flaw fixed and tested offline (Build 25). Still to do: run it live (new network, then old network where the `.106` test entry should fire a spoof alert), record the output; stage a real ARP-spoof in an isolated lab.
+5. **`rogue_watch.py`:** live run on the new network (2026-12-31): the user reports the real list now holds 25 devices (22 before the move), and predicted correctly that a phone joining after start-up gives `[ALERT] new device` (unknown MAC), not `[info]` (known MAC, new network or IP). The terminal output itself was not pasted, so the alert lines are not recorded. Flaw fixed and tested offline (Build 25). Real ARP-spoof lab done (Build 29). Still to do: the old network, where the `.106` test entry should fire a spoof alert.
 6. **Key hygiene:** permissions fixed and stray keys deleted (Build 28). Rotation checker written (`net/cert_expiry.sh`). Still to do: move the CA keys offline (USB or second machine) and optionally schedule the checker (leaf certs expire June 2027, CA 13 Dec 2027).
 7. **Parked:** BLE watcher (`net/bt_watch.py`, bleak), IPv6 NDP, VLAN/guest isolation, rotating MACs, rogue APs (`nmcli dev wifi list`), MAC spoofing, multicast PC<->Mac, the `nft`/`iptables` check for the `-sS` result, Stage 0 leftovers (RTC clock fix, Timeshift snapshot), prompt-injection test once the agent exists.
-8. **After security:** Phase 1 (URDF rover in Gazebo), then hardware.
+8. **NEXT: Phase 1** (URDF rover in Gazebo), then hardware. Security track summarised in Build 30.
