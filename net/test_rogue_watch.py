@@ -37,12 +37,16 @@ expect("save/load round-trip", rw.load_known() == known)
 NET = "192.168.1.0/24"
 router = ("192.168.1.1", rw.ip_owners(known["devices"], NET)["192.168.1.1"])   # read from the real list; no real MAC lives in this source file
 
+# pick addresses no real device uses (a hard-coded .50 broke these tests once a real device got it)
+used = set(rw.ip_owners(known["devices"], NET))
+free_ips = [ip for ip in (f"192.168.1.{n}" for n in range(2, 255)) if ip not in used]
+
 # 2. a known device on its own network: silent
 out = run([router], known, NET)
 expect("known device, same place: silent", out == [], str(out))
 
 # 3. brand-new device: ALERT once, then silent
-new = ("192.168.1.50", "aa:bb:cc:00:00:50")
+new = (free_ips[0], "aa:bb:cc:00:00:50")
 out = run([new], known, NET)
 expect("new device alerts", len(out) == 1 and "[ALERT] new device" in out[0], str(out))
 out = run([new], known, NET)
@@ -60,14 +64,25 @@ expect("attacker MAC not added as a device", evil[1] not in known["devices"])
 out = run([router, evil], known, NET)
 expect("duplicate IP: only the impostor alerts", len(out) == 1 and evil[1] in out[0], str(out))
 
+# 5b. the real scan() must ask Scapy for EVERY answer, or the second one is dropped before check()
+seen = {}
+real_srp = rw.srp
+def fake_srp(pkt, **kwargs):
+    seen.update(kwargs)
+    return [], []
+rw.srp = fake_srp
+rw.scan("10.0.0.0/30")
+rw.srp = real_srp
+expect("scan() keeps multiple answers (multi=True)", seen.get("multi") is True, str(seen))
+
 # 6. DHCP move: known device gets a new IP -> info, not alert
-mover = ("192.168.1.99", new[1])
+mover = (free_ips[1], new[1])
 out = run([mover], known, NET)
 expect("address change is info, not alert", len(out) == 1 and out[0].startswith("[info]"), str(out))
 
 # 7. a known device from the OLD network shows up here: info, not alert
 old_mac = next(m for m, d in known["devices"].items() if "192.168.0.0/24" in d["networks"] and NET not in d["networks"])
-out = run([("192.168.1.120", old_mac)], known, NET)
+out = run([(free_ips[2], old_mac)], known, NET)
 expect("known device on a new network: info", len(out) == 1 and out[0].startswith("[info]"), str(out))
 
 # 8. baseline mode: new network, everything quietly trusted, no [ALERT]

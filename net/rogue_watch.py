@@ -28,7 +28,9 @@ def scan(subnet):
     """ARP-scan the subnet. Returns a list of (ip, mac) pairs, one per reply.
     (A list, not a dict: if two devices claim the same IP we must see BOTH.)"""
     pkt = Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(pdst=subnet)
-    answered, _ = srp(pkt, timeout=2, verbose=False)
+    # multi=True: keep EVERY answer. By default Scapy keeps only the first answer per question,
+    # which hid an impostor answering for the router's IP (found in the ARP lab).
+    answered, _ = srp(pkt, timeout=2, verbose=False, multi=True)
     return sorted({(reply.psrc, reply.hwsrc.lower()) for _, reply in answered})
 
 

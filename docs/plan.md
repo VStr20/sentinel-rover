@@ -123,6 +123,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
 | 27 | SROS2 wire capture | done: marker 15 found plain, 0 found secure | below |
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
+| 29 | ARP-spoof lab | in progress: A undetected, B bug fixed (live re-test pending), C not run | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -332,6 +333,21 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **Part 2, rotation checker (2026-12-31):** `net/cert_expiry.sh [warn-days]` prints days left for each TLS and SROS2 certificate (public files only, never a key) and exits 1 if one is expired or inside the warning window (default 60 days). Tested both paths: threshold 400 flagged the 5 TLS certificates and exited 1; threshold 60 exited 0. First run: `ca.crt` 347 days left, server and client 162, broker 179 (installed copy matches); SROS2 CA and enclaves about 3,630 days (they are issued for 10 years, TLS ones for 6 to 12 months). So the TLS certificates are the ones that will expire first (June 2027). Renewal plan: re-issue leaf certificates by about April 2027 and the CA by about October 2027 (then re-issue every leaf under it). Run the checker now and then, for example monthly.
 **Still open:** (a) move the CA keys (`certs/ca.key`, `evil_ca.key`, SROS2 `private/ca.key.pem`) to offline storage (needs a USB stick or a second machine; they are only needed to issue new certificates, badges or permissions); (b) ~~rotation reminders~~ checker written, an automatic schedule (cron) not set; (c) the enclave keys must stay with their component.
 
+### Build 29: ARP-spoof lab (2026-12-31), IN PROGRESS
+**Goal:** test `rogue_watch.py` against real ARP spoofing without touching the home network.
+**Lab:** four network namespaces (`gw`, `victim`, `mon`, `atk`) joined by veth cables to a bridge `br-lab` with no uplink; built by the user, isolation checked with `bridge link`. `net/lab/monitor.py` runs the real `scan()` and `check()` with a throwaway device list.
+**Theory:** ARP has no authentication, so a host believes a forged reply. `scan()` sees only answers to its own question; it does not see what other hosts believe.
+**Results so far:**
+| Variant | User predicted | Result |
+|---|---|---|
+| A: forged reply aimed at the victim | spoofing alert | victim's table changed to the attacker's MAC; watcher silent |
+| B: attacker also answers the monitor's scan | spoofing alert | watcher silent because of the bug below; re-test after the fix pending |
+| C: attacker with no IP of its own | new device | not tested |
+
+**Bug found by the lab:** `srp()` defaults to `multi=False` and keeps only the first answer per question, so the impostor's second answer was dropped before `check()` saw it. Fix: `multi=True`. The 23 offline tests missed it because they feed fake results to `check()` and never ran `scan()`; a test now covers the setting.
+**Wrong predictions (mine):** B was expected to alert, twice. The first B attempt was also a bad test: the forged packet was sent before the scan started.
+**Gap A, options:** (1) each host compares its own neighbour table with the trusted gateway MAC; (2) the watcher also listens passively for ARP replies, which catches forged frames that reach it (broadcast ones), not unicast ones on a switch; (3) prevention: static gateway entry, or Dynamic ARP Inspection on a managed switch. TLS and SROS2 limit what an interceptor gains. None built yet.
+
 ---
 
 ## 6. Debugging log (all builds, cause -> fix -> lesson)
@@ -358,6 +374,8 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 | 12-30 | `wire_capture.sh` died: `AMENT_TRACE_SETUP_FILES: unbound variable` | `set -u` plus ROS `setup.bash` reading unset variables | `set +u` around the `source` | strict shell modes and ROS setup files clash |
 | 12-30 | My prediction "`cmd_vel` text invisible when secure" was wrong (3 hits) | permissions XML is signed, not secret, and travels in plaintext in the handshake | read the bytes around each hit | check surprises, do not wave them away |
 | 12-31 | Reported two SROS2 CA keys as world-writable (`777`) | they were symlinks; `ls` and `find` show the link's own mode | `ls -l`, `stat -L`: real file was `664`; now `600` | check the target of a symlink, not the link |
+| 12-31 | Watcher silent while an impostor answered for the gateway | Scapy `srp()` keeps one answer per question by default | `multi=True`, plus a test | tests with fake input do not cover the code that gathers it |
+| 12-31 | 3 offline tests failed | tests hard-coded `192.168.1.50`, which a real device now uses | pick unused addresses | do not mix fixed test data with live data |
 | 12-29 | Practice apply failed | policy file never created | wrote it | tell the user to create files |
 | 12-29 | Minimal-policy node wouldn't start | `rosout` etc. not allowed | add the three start-up minimums | every node needs housekeeping |
 | 12-30 | `plan.md` had duplicate sections | repeated `replace()` on a repeated heading | rewrite | never replace a non-unique heading |

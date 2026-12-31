@@ -9,6 +9,7 @@ net/*.ext
 # Runtime state (device inventories)
 net/known_devices.json
 net/known_bt.json
+net/lab/lab_known.json
 # Python
 __pycache__/
 .venv/
