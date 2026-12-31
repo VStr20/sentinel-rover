@@ -35,6 +35,12 @@ Code: `net/tls_server.py`, `tls_client.py`, `mtls_server.py`, `mtls_client.py`.
 | Python 3.14 rejected the certificates | the CA had no `keyCertSign`; the others had no SAN or usage fields | re-issued with the right extensions |
 | Client could not load the CA file | typo `ca.rst` | `ca.crt` |
 
+## Build 7: Bluetooth watcher
+Parked. `net/bt_watch.py` exists, but no run was ever recorded.
+
+## Build 10: threat model
+No commands. Result: `docs/threat-model.md`, updated after each build.
+
 ## Build 11: what does my PC expose?
 ```
 nmap -sT -p- 192.168.0.46            # full connections, run on the PC
@@ -199,6 +205,9 @@ ros2 security create_permission ~/sros2_practice /practice/robot ~/practice_robo
 |---|---|---|
 | `policy file does not exist` | the file was shown but never created | created it |
 | The camera badge could not publish images | a hidden topic, `camera/image_raw/_buf_cpu`, was missing | added it to the policy |
+
+## Build 23: self-check
+No commands. Seven questions on the ROS part: 2 of 7 fully correct. Answers and corrections are in `docs/plan.md`.
 
 ## Build 24: new network, new broker certificate
 ```

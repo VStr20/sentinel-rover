@@ -93,6 +93,15 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | SROS2 | authentication (CA-signed cert) + authorization (signed `permissions.xml`) + crypto (governance) | 20-22 |
 | Least privilege | allow only what the node's job needs, plus the three start-up minimums | 20-22 |
 | Authentication vs authorization | who are you vs what may you do (Test 2 vs Test 3) | 20, 22 |
+| `Enforce` vs `Permissive` | Enforce refuses to start without security; Permissive runs unprotected | 23b |
+| Badge, not name | permissions belong to the enclave; nodes sharing one share all its rights | 23b |
+| SAN and IP addresses | a certificate is valid only for the names and IPs it lists; check IPs with `-verify_ip` | 24 |
+| Atomic save | write a temp file, then rename, so a crash cannot leave half a file | 25 |
+| Control test | prove the method can see plaintext before trusting "nothing found" | 27 |
+| Signed is not secret | permission files cannot be changed but can be read | 27 |
+| File modes and links | `600` = owner only; check a link's target with `stat -L` | 28 |
+| Network namespaces | separate network stacks in one PC; a bridge with no uplink keeps a lab isolated | 29 |
+| What a scan can see | only answers to its own question, not what other machines believe | 29 |
 
 ---
 
@@ -126,7 +135,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
 | 30 | Security track summary | report v2 and `docs/command-log.md` written | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
-| 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
+| 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
 
 ---
@@ -356,7 +365,8 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 
 ### Build 30: closing the security track (2026-12-31)
 **Report v2** (`docs/security-report.md`): results through Build 29, and open items split into accepted, unfinished, untested and waiting for later phases. **`docs/command-log.md`:** commands, results, bugs and fixes for every build. Commands that were never recorded are marked as such, passwords are placeholders, and attack steps are described rather than listed.
-**Next:** Phase 1, the simulated rover.
+**Next:** the untested items (section 7), then Phase 1, the simulated rover.
+**Audit (2026-12-31):** the user asked whether everything was recorded. Found and fixed: the theory index stopped at Build 22, the Build 25 status was out of date, and Builds 7, 10 and 23 were missing from the command log.
 
 ---
 
@@ -393,6 +403,7 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 ---
 
 ## 7. Next steps (update after every step)
+**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). **Do the untested items before Phase 1**, in this order: (a) stolen badge, (b) ARP variant C, (c) ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.
@@ -400,4 +411,4 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 5. **`rogue_watch.py`:** live run on the new network (2026-12-31): the user reports the real list now holds 25 devices (22 before the move), and predicted correctly that a phone joining after start-up gives `[ALERT] new device` (unknown MAC), not `[info]` (known MAC, new network or IP). The terminal output itself was not pasted, so the alert lines are not recorded. Flaw fixed and tested offline (Build 25). Real ARP-spoof lab done (Build 29). Still to do: the old network, where the `.106` test entry should fire a spoof alert.
 6. **Key hygiene:** permissions fixed and stray keys deleted (Build 28). Rotation checker written (`net/cert_expiry.sh`). Still to do: move the CA keys offline (USB or second machine) and optionally schedule the checker (leaf certs expire June 2027, CA 13 Dec 2027).
 7. **Parked:** BLE watcher (`net/bt_watch.py`, bleak), IPv6 NDP, VLAN/guest isolation, rotating MACs, rogue APs (`nmcli dev wifi list`), MAC spoofing, multicast PC<->Mac, the `nft`/`iptables` check for the `-sS` result, Stage 0 leftovers (RTC clock fix, Timeshift snapshot), prompt-injection test once the agent exists.
-8. **NEXT: Phase 1** (URDF rover in Gazebo), then hardware. Security track summarised in Build 30.
+8. **After the untested items: Phase 1** (URDF rover in Gazebo), then hardware. Security track summarised in Build 30.
