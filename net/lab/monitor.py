@@ -35,7 +35,7 @@ def main():
     known = load()
     baseline = not known["devices"]
     current = rw.scan(LAB_NETWORK)
-    print(f"scan found {len(current)} device(s) answering: {current}")
+    print(f"scan got {len(current)} answer(s): {current}")
     known = rw.check(current, known, LAB_NETWORK, baseline)
     save(known)
 

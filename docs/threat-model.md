@@ -51,7 +51,8 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 | LLM agent | Repudiation | No record of why a tool ran | Medium | Log prompt, tool, arguments, result | planned |
 | Any service | Denial of service | Flooding, Wi-Fi jamming | Medium | Rate limits, local fail-safe stop, physical e-stop | planned |
 | Motors | Denial of service, safety | Link lost while moving | High | Watchdog: stop if no command for N ms | planned |
-| `rogue_watch.py` | Spoofing | Attacker answers ARP for a trusted device's IP | Medium | Per-network IP-owner check; alerts every scan while it lasts, owner never overwritten (Build 25) | partial (offline tests pass, 18/18; live run and real poisoning not yet done) |
+| `rogue_watch.py` | Spoofing | Attacker answers ARP for a trusted device's IP | Medium | Per-network IP-owner check; alerts every scan while it lasts, owner never overwritten (Build 25); keeps every ARP answer (Build 29) | mitigated for attackers that answer the scan (Build 29: detected live in an isolated lab, after fixing a bug that hid the second answer) |
+| Host ARP table | Spoofing | Forged ARP reply poisons one host; the network scan cannot see it | Medium | `net/gateway_check.py` compares the host's gateway MAC with the trusted one | partial (Build 29: detected live in the lab; must run on each host, not scheduled, trusts the baseline; detects, does not prevent) |
 | `rogue_watch.py` | Tampering, Repudiation | `known_devices.json` edited | Low | File permissions, git-ignored, hash | open |
 | `rogue_watch.py` | Information disclosure | Baseline trusts anything present when it is taken | Medium | Explicit `--baseline` flag only for new networks; manual review of the printed list | open |
 | Wi-Fi / BLE | Spoofing | Rogue AP or BLE device invisible to ARP | Medium | BLE watcher, `nmcli dev wifi list` | open (parked) |
@@ -86,6 +87,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.10: camera policy fixed (`_buf_cpu` topic allowed); a camera-badge attacker can spoof images but not drive.
 - v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).
 - v1.11: `rogue_watch.py` now keyed by MAC across networks with repeating spoof alerts (Build 25); broker certificate re-issued for the network change (Build 24).
+- v1.15: ARP-spoof lab (Build 29): scan bug fixed, spoofing detected live; new row for single-host ARP poisoning with `gateway_check.py`.
 - v1.14: key hygiene audit (Build 28): SROS2 keystore tightened from group/world-readable to owner-only; stray pre-rotation keys deleted. CA keys still on the daily PC.
 - v1.13: wire capture (Build 27) confirms `/cmd_vel` payload encryption; tampering row mitigated; new accepted row for the plaintext permissions documents. Not tested: cross-machine capture, replay of recorded packets.
 - v1.12: MQTT marked mitigated after end-to-end re-test (Build 26); new finding: weak MQTT passwords.

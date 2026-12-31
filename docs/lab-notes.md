@@ -188,3 +188,6 @@ Anonymous publish over TLS: `Connection Refused: not authorised` (CONNACK 5). No
 
 ## 2026-12-30: Build 27, wire capture of ROS 2 traffic
 `tcpdump -i any udp` while the operator sent `cmd_vel` with a marker speed (1234.5678) to the robot. Security off: 15 of 15 delivered commands readable in the capture. SROS2 Enforce: robot still received 14, marker found 0 times. Surprise: the text `cmd_vel` still showed 3 times in the secure capture; it is the signed permissions XML sent in plaintext during the handshake (policy visible, commands hidden). First run failed on `set -u` vs ROS `setup.bash` (fixed). Details and theory in `docs/plan.md` Build 27.
+
+## 2026-12-31: Build 29, ARP spoofing in an isolated lab
+Four network namespaces on a bridge with no uplink. A forged reply changed the victim's gateway MAC while `rogue_watch.py` stayed silent, because a scan only sees answers to its own question. New `net/gateway_check.py` on the victim: `[ok]` before the forged reply, `[ALERT]` after. With an attacker answering the scan, the watcher also stayed silent at first: Scapy's `srp()` keeps one answer per question unless `multi=True`. After the fix it saw both MACs and alerted. Details in `docs/plan.md` Build 29.

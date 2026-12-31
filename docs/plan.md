@@ -123,7 +123,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
 | 27 | SROS2 wire capture | done: marker 15 found plain, 0 found secure | below |
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
-| 29 | ARP-spoof lab | in progress: A undetected, B bug fixed (live re-test pending), C not run | below |
+| 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run, lab teardown pending | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -340,13 +340,17 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **Results so far:**
 | Variant | User predicted | Result |
 |---|---|---|
-| A: forged reply aimed at the victim | spoofing alert | victim's table changed to the attacker's MAC; watcher silent |
-| B: attacker also answers the monitor's scan | spoofing alert | watcher silent because of the bug below; re-test after the fix pending |
+| A: forged reply aimed at the victim | spoofing alert | victim's table changed to the attacker's MAC; watcher silent; **caught by `gateway_check.py` on the victim** |
+| B: attacker also answers the monitor's scan | spoofing alert | silent at first because of the bug below; **after the fix: `[ALERT] possible ARP spoofing`** (both MACs seen for the gateway) |
 | C: attacker with no IP of its own | new device | not tested |
 
 **Bug found by the lab:** `srp()` defaults to `multi=False` and keeps only the first answer per question, so the impostor's second answer was dropped before `check()` saw it. Fix: `multi=True`. The 23 offline tests missed it because they feed fake results to `check()` and never ran `scan()`; a test now covers the setting.
 **Wrong predictions (mine):** B was expected to alert, twice. The first B attempt was also a bad test: the forged packet was sent before the scan started.
-**Gap A, options:** (1) each host compares its own neighbour table with the trusted gateway MAC; (2) the watcher also listens passively for ARP replies, which catches forged frames that reach it (broadcast ones), not unicast ones on a switch; (3) prevention: static gateway entry, or Dynamic ARP Inspection on a managed switch. TLS and SROS2 limit what an interceptor gains. None built yet.
+**Gap A, options:** (1) each host compares its own neighbour table with the trusted gateway MAC; (2) the watcher also listens passively for ARP replies, which catches forged frames that reach it (broadcast ones), not unicast ones on a switch; (3) prevention: static gateway entry, or Dynamic ARP Inspection on a managed switch. TLS and SROS2 limit what an interceptor gains. Option 1 is built; 2 and 3 are not.
+**`net/gateway_check.py` (option 1):** compares the gateway's MAC in this machine's own ARP table with the MAC saved by `rogue_watch.py`. Read-only, no sudo on a normal host. Exit 0 match, 1 mismatch, 2 could not check (never reported as ok). On the PC: real router ok; deliberately wrong trusted MAC alerts; missing list and missing ARP entry give "cannot check".
+**Lab proof (run by the user):** table flushed, gateway pinged: `[ok]` twice; one forged reply sent: `[ALERT]`. The clean result first shows that the packet caused the alert. An earlier alert without a clean "before" was not counted as proof.
+**Observation:** the forged reply named the monitor's IP, yet the victim was poisoned too, because the Ethernet frame was a broadcast.
+**Limits:** `gateway_check.py` protects only the host it runs on, runs once per call (no schedule yet), and trusts the baseline. The final monitor alert was caused by the listener answering the scan, not by the victim's poisoned table. Variant C not run.
 
 ---
 
