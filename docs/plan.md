@@ -172,7 +172,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
 | 27 | SROS2 wire capture | done: marker 15 found plain, 0 found secure | below |
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
-| 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
+| 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C skipped; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
 | 31 | Stolen badge | done: a copied badge works, even after a new one is issued; only the revocation list stops it | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
@@ -722,7 +722,7 @@ Two old broker keys and the practice keystore were deleted.
 |---|---|---|
 | A: forged reply aimed at the victim | spoofing alert | victim's table changed to the attacker's MAC; watcher silent; **caught by `gateway_check.py` on the victim** |
 | B: attacker also answers the monitor's scan | spoofing alert | silent at first because of the bug below; **after the fix: `[ALERT] possible ARP spoofing`** (both MACs seen for the gateway) |
-| C: attacker with no IP of its own | new device | not tested |
+| C: attacker with no IP of its own | new device; later (12-31): both tools notice it | **skipped by the user, not tested.** Expected from A: the scan stays silent, because this attacker never answers it; `gateway_check.py` on the victim alerts, because the victim's table is wrong |
 
 **Bug found by the lab:** `srp()` defaults to `multi=False` and keeps only the first answer per question, so the impostor's second answer was dropped before `check()` saw it. Fix: `multi=True`. The 23 offline tests missed it because they feed fake results to `check()` and never ran `scan()`; a test now covers the setting.
 **Wrong predictions (mine):** B was expected to alert, twice. The first B attempt was also a bad test: the forged packet was sent before the scan started.
@@ -880,7 +880,7 @@ cp ca/crl.pem keystore/enclaves/sentinel/robot/crl.pem
 ---
 
 ## 7. Next steps (update after every step)
-**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) ~~stolen badge~~ done (Build 31), (b) **next:** ARP variant C, (c) ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
+**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) ~~stolen badge~~ done (Build 31), (b) ~~ARP variant C~~ skipped by the user (expected result in Build 29), (c) **next:** ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.

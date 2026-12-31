@@ -97,7 +97,7 @@ Several of the bugs above shared one shape: something looked applied and was not
 **Not tested**
 6. An attacker on another machine against ROS 2 (the Mac has no ROS 2), and altered or replayed packets.
 7. ~~A stolen badge.~~ Tested in Build 31: it works until it is put on a revocation list. Theft is not detected.
-8. The ARP variant where the attacker has no address of its own.
+8. The ARP variant where the attacker has no address of its own (skipped; expected to be missed by the scan and caught by `gateway_check.py`).
 9. The unexplained "filtered" result from the Build 11 self-scan.
 
 **Waiting for later phases**
