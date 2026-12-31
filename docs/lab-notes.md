@@ -69,7 +69,7 @@ From the Mac (`192.168.0.128`): `hydra -l sentinel-test -P passlist.txt ssh://19
 
 ### Hardening applied
 
-1. `sudo nano /etc/ssh/sshd_config` → `PasswordAuthentication no`, `PermitRootLogin no`
+1. `sudo nano /etc/ssh/sshd_config` → `PasswordAuthentication no`, `PermitRootLogin no` (**correction 2026-12-31:** `PermitRootLogin` is not in the live config)
 2. `sudo systemctl restart ssh`
 3. `sudo ufw allow OpenSSH && sudo ufw enable` → confirmed active, only port 22 allowed
 4. `sudo apt install fail2ban`, enabled, jail `sshd` active

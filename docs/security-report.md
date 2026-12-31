@@ -1,7 +1,7 @@
 # SENTINEL Rover: Security Report (v2, end of the security track)
 
 Author: VStr20 · Period: 2026-11-29 to 2026-12-31 · Scope: my own machines and home network only, no hardware yet.
-Companion documents: `docs/threat-model.md` (STRIDE table), `docs/lab-notes.md` (raw results), `docs/plan.md` (plan, debugging log, theory), `docs/command-log.md` (commands, results, bugs and fixes per build).
+Companion documents: `docs/threat-model.md` (STRIDE table), `docs/lab-notes.md` (raw results), `docs/plan.md` (master file: plan, theory, commands, results, bugs and fixes per build).
 
 ## 1. Summary
 

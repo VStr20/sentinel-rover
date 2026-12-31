@@ -7,7 +7,7 @@ Companions: `docs/lab-notes.md` (raw lab record) · `docs/threat-model.md` (STRI
 ---
 
 ## 0. How this file is kept (the update rule)
-After **every** step or build, append (or update) its chapter with these headings, in this order:
+**This file must be complete on its own** (user, 2026-12-31). The other docs are extras; nothing may exist only there. After **every** step or build, before starting the next one, append (or update) its chapter with these headings, in this order:
 1. **Goal**: what and why (tie it to a SENTINEL feature).
 2. **Theory**: only what the step needed, in plain words.
 3. **Experiment**: exact commands/files and the real output or counts.
@@ -35,6 +35,45 @@ Also: update the status table in section 4, the next-steps list in section 7, an
 - Never commit `certs/`, `*.key`, `sros2_keystore/`, `known_devices.json`, `known_bt.json` (root `.gitignore`).
 - Remind once: scan/capture only your own network.
 - End each session with one next step.
+
+### Project history
+| Date | What happened |
+|---|---|
+| 11-29 | Project starts. Decision: security and networks first, hardware later |
+| 12-05 to 12-06 | Builds 1-9. Work moves from the Mac to the Ubuntu PC |
+| 12-07 to 12-10 | Builds 11-14: scan, password attack, SSH hardening, Suricata |
+| 12-10 to 12-12 | Builds 15-16: spoof detector, MQTT |
+| 12-13 | Moved from a cloud Claude session, where commands were copied by hand, to Claude Code on this PC. Leaked keys found and replaced (Build 17) |
+| 12-13 to 12-16 | Builds 18-21: ROS 2, hijack, SROS2, first report |
+| 12-29 to 12-30 | Builds 22-27: guided replay, new network, watcher redesign, MQTT re-test, traffic capture |
+| 12-31 | Builds 28-30: key hygiene, ARP lab, report v2. Everything merged into this file |
+
+Dates for Builds 1-10 come from commits and the original plan and are approximate.
+
+### File map
+| Path | Purpose | Build |
+|---|---|---|
+| `net/tcp_*.py`, `net/udp_*.py` | socket basics | 1-4 |
+| `net/arp_scan.py` | list devices on the network once | 5 |
+| `net/rogue_watch.py` | keep watching for new or impostor devices | 6, 15, 25, 29 |
+| `net/test_rogue_watch.py` | 24 offline tests for the watcher | 25, 29 |
+| `net/bt_watch.py` | Bluetooth watcher (parked) | 7 |
+| `net/tls_*.py`, `net/mtls_*.py` | encrypted link; link with client certificates | 8-9 |
+| `net/cert_expiry.sh` | days left on every certificate | 28 |
+| `net/gateway_check.py` | is this machine's ARP table poisoned? | 29 |
+| `net/lab/monitor.py` | runs the watcher inside the ARP lab | 29 |
+| `sros2/policies/*.policy.xml` | what each badge may do | 20-23b |
+| `sros2/tests/cmd_vel_node.py`, `sec.sh` | small test robot and sender; security on/off helper | 20 |
+| `sros2/tests/wire_capture.sh` | compare readable and encrypted traffic | 27 |
+| `certs/`, `sros2_keystore/`, `net/known_devices.json` | secrets and private data, never committed | 8, 20, 6 |
+
+### Before every push
+```
+git status -s
+git add <named files>              # never `git add -A`
+git diff --cached | grep '^+' | grep -Ei '([0-9a-f]{2}:){5}[0-9a-f]{2}|password|BEGIN .*KEY'
+```
+Read every line it prints before pushing. This habit exists because a password and a real device address each nearly reached the public repo.
 
 ### Stage 0: system setup (original plan; status)
 Original items: `timedatectl set-local-rtc 1 --adjust-system-clock`, disable Windows Fast Startup, install toolkit (git, tcpdump, nmap, wireshark, scapy, openssh-server, timeshift, htop), Timeshift snapshot "clean install", SSH from Mac works, `~/lab` Git repo.
@@ -133,7 +172,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 27 | SROS2 wire capture | done: marker 15 found plain, 0 found secure | below |
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
-| 30 | Security track summary | report v2 and `docs/command-log.md` written | below |
+| 30 | Security track summary | report v2 written; everything merged into this file | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -141,9 +180,26 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 ---
 
 ## 5. Build chapters
+Reading notes: `<...>` is a placeholder. Passwords, keys and real device addresses are never written here. Attack steps are described, not given as commands. The PC was `192.168.0.46` until 2026-12-30, then `192.168.1.17`; the Mac was `192.168.0.128`.
 
-### Builds 1-4: sockets, UDP, threads (summary)
-**Goal:** feel how programs talk over a network. **Theory:** TCP gives a connection (handshake); UDP doesn't, so killing a UDP receiver gives the sender no error. A threaded server serves many clients at once. **Experiment:** echo server/client on localhost, UDP sender/receiver, threaded server. **Status:** done. Detailed commands and outputs were not recorded in this repo (they happened in the earlier session); the code is in `net/`. **Not proven:** Build 3 (Wireshark handshake vs datagram) was skipped by the user.
+### Builds 1-4: sockets, UDP, threads (2026-12-05)
+**Goal:** feel how programs talk over a network before using bigger tools. Builds 1-2 began on the Mac; the project then moved to the Ubuntu PC.
+**Theory:** TCP makes a connection first (a handshake), so the sender knows whether anyone is there. UDP just sends. A server that handles one client at a time blocks the others; one thread per client fixes that.
+| Build | Files | What it does |
+|---|---|---|
+| 1 | `net/tcp_server.py`, `tcp_client.py` | echo server on `127.0.0.1:9000`; the client sends `hello`, `sentinel`, `rover` and prints what comes back |
+| 2 | `net/udp_receiver.py`, `udp_sender.py` | receiver on port 9001; the sender sends `reading 0` to `reading 4`, one a second |
+| 3 | none | Wireshark: TCP handshake next to UDP datagrams. **Skipped** by the user |
+| 4 | `net/tcp_server_threaded.py` | the echo server with one thread per client |
+
+**Commands**
+```
+python3 net/tcp_server.py       # terminal 1 (or tcp_server_threaded.py)
+python3 net/tcp_client.py       # terminal 2
+python3 net/udp_receiver.py     # terminal 1
+python3 net/udp_sender.py       # terminal 2
+```
+**Result:** with the UDP receiver stopped, the sender still reports success. **Not recorded:** the terminal output.
 
 ### Builds 5-6 and 15: ARP scanner, rogue-device watcher, spoof detector
 **Goal:** a seed of SENTINEL's `scan_network` / `send_alert` tools.
@@ -156,25 +212,173 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 **Result:** the user says they ran the live test ("I checked it") but **no output was recorded**.
 **Not proven / open:** (1) design flaw: `check()` ends with `known[ip] = mac`, so after one spoof alert the attacker's MAC becomes trusted and no second alert fires (second pass printed nothing); fix not yet made. (2) first-run baseline trusts anything present. (3) the inventory file has no integrity protection. (4) real ARP poisoning never staged. (5) blind spots: MAC randomisation, IPv6 NDP, BLE, rogue APs.
 
+**Commands, results and fixes**
+```
+sudo python3 net/arp_scan.py 192.168.0.0/24
+sudo python3 net/rogue_watch.py 192.168.0.0/24
+```
+| Bug | Cause | Fix |
+|---|---|---|
+| `rogue_watch.py` was missing although marked done | "done" was assumed | wrote it |
+| Watcher trusted an attacker after one alert | it overwrote the saved MAC | redesigned in Build 25 |
+
 ### Build 8-9: TLS and mutual TLS
 **Goal:** encrypt and authenticate a link (SENTINEL's command channel). **Theory:** CA signs server cert; client trusts the CA. mTLS adds a client cert so the server knows who connects. **Bug:** Python 3.14's strict X.509 check rejected a CA without `keyUsage keyCertSign`; fix = regenerate the CA with `basicConstraints CA:TRUE` + `keyCertSign`, and leaf certs with keyUsage/EKU/SAN. **Experiment:** `net/tls_server.py`, `tls_client.py`, `mtls_server.py`, `mtls_client.py`; negative cases: no cert, cert from another CA.
+
+**Commands, results and fixes**
+Code: `net/tls_server.py`, `tls_client.py`, `mtls_server.py`, `mtls_client.py`.
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Python 3.14 rejected the certificates | the CA had no `keyCertSign`; the others had no SAN or usage fields | re-issued with the right extensions |
+| Client could not load the CA file | typo `ca.rst` | `ca.crt` |
+
+**Commands** (run from the repo root)
+```
+python3 net/tls_server.py                                        # port 9443
+python3 net/tls_client.py
+python3 net/mtls_server.py                                       # port 9444, demands a client certificate
+python3 net/mtls_client.py certs/client.crt certs/client.key     # accepted
+python3 net/mtls_client.py                                       # no certificate: rejected
+python3 net/mtls_client.py certs/evil.crt certs/evil.key         # foreign CA: rejected
+```
+**Certificate profiles:** the server has `serverAuth` and the names `localhost` and `127.0.0.1`; the client has `clientAuth`; the CA has `CA:TRUE, pathlen:0` with certificate and CRL signing.
+
+### Build 7: Bluetooth watcher (PARKED)
+**Goal:** notice Bluetooth devices, which an ARP scan cannot see. `net/bt_watch.py` exists: it scans every 10 s with `bleak`, trusts the first scan, and alerts on new addresses. The PC's Bluetooth controller works. **No run was ever recorded.**
 
 ### Build 10: STRIDE threat model
 `docs/threat-model.md`: assets, data-flow, 6 STRIDE categories x components, status (mitigated / planned / open). It is the backbone of the final report and is updated after each build.
 
+**Attacks the model said to demonstrate**
+| Attack | Status |
+|---|---|
+| Hijack `/cmd_vel`, then block it with SROS2 | done (Builds 19-20) |
+| Anonymous MQTT, then login, TLS and topic rules | done (Builds 16, 26) |
+| SSH password guessing, then key-only login | done (Builds 12-13) |
+| ARP spoofing in an isolated lab, detected by a script | done (Build 29) |
+| Prompt injection against the LLM agent | waits until the agent exists (Phase 6) |
+
+**Design questions still open:** which video protocol; does the agent run in the cloud or locally; does the robot need its own guest network?
+
 ### Build 11: recon of my own PC (Nmap)
 **Theory:** `-sT` (connect) vs `sudo -sS` (SYN half-open); closed = RST received, filtered = silently dropped. **Result:** from the PC itself: `-sT -p-` -> 22/tcp open, rest closed (1.65 s); `-sS -p-` -> rest **filtered** (104 s). A self-scan is not what the LAN sees; repeat from the Mac (done: only 22 open; OpenSSH 10.2p1, current). **Bugs:** my hypothesis that ufw caused "filtered" was disproved (ufw was inactive). Mac "host seems down" was Nmap's default ping probe quirk (`-Pn`). **Open:** cause of the self-scan `-sS` filtered result (check `sudo nft list ruleset`, `sudo iptables -S`).
+
+**Commands, results and fixes**
+```
+nmap -sT -p- 192.168.0.46            # full connections, run on the PC
+sudo nmap -sS -p- 192.168.0.46       # half-open scan, run on the PC
+nmap -sV -p22 192.168.0.46           # version check, run on the Mac
+sudo ufw status
+```
+**Seen:** only port 22 (OpenSSH 10.2p1) open. The first scan took 1.65 s and showed the rest closed; the second took 104 s and showed them "filtered".
+**Wrong guess:** I blamed `ufw`, but it was inactive. The cause is still unknown.
+
+**Getting the Mac connected first:** SSH from the Mac failed because the `ssh` service was inactive on the PC. Fix: `sudo systemctl enable --now ssh`, checked with `ss -tlnp | grep :22`. Nmap's "host seems down" came from its ping probe; `-Pn` skips it. A full port scan from the Mac was started twice and never finished.
 
 ### Builds 12-13: Hydra brute force and SSH hardening
 **Experiment:** Hydra from the Mac vs a throwaway `sentinel-test` account: cracked in 7 s. Server log: many `Failed password`, one `Accepted password`, then OpenSSH 10's `srclimit_penalise` (18 s per-source penalty), a partial mitigation nobody configured. **Hardening:** `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, ufw (22 only), fail2ban `sshd` jail. **Bugs and fixes:** a re-run right after the change still succeeded. Hypotheses disproved one by one with `sshd -T`: an `Include`d file override (no), keyboard-interactive auth (also `no`). Real cause: the run happened before the restart took effect. **Final re-run:** "does not support password authentication". **Lessons:** read the live config (`sshd -T`), re-attack, and watch the server log. `sentinel-test` account was deleted afterwards (confirmed 2026-12-13). fail2ban ban behaviour was not exercised.
 
+**Commands, results and fixes**
+**Attack:** Hydra, from the Mac, against a throwaway account on my PC. It found the password in 7 s.
+**Watching it from the server:**
+```
+journalctl -u ssh -f
+```
+**Seen:** many `Failed password` lines, one `Accepted password`, then an automatic slow-down from OpenSSH.
+
+**Hardening:** in `/etc/ssh/sshd_config`, set `PasswordAuthentication no`, `KbdInteractiveAuthentication no`. Then:
+```
+sudo systemctl restart ssh
+sudo ufw allow OpenSSH && sudo ufw enable
+sudo apt install fail2ban
+sudo sshd -T | grep -i passwordauthentication     # the settings really in use
+sudo sshd -T | grep -i kbdint
+sudo fail2ban-client status sshd
+sudo userdel -r sentinel-test                     # remove the throwaway account
+```
+| Bug | Cause | Fix |
+|---|---|---|
+| The attack still worked right after hardening | most likely it ran before the restart took effect | checked with `sshd -T`, attacked again |
+
+**Final result:** Hydra reports that the server "does not support password authentication".
+
+**How the "it still works after hardening" bug was tracked down**
+1. Guess: an included file overrides the setting. `grep -r PasswordAuthentication /etc/ssh/sshd_config /etc/ssh/sshd_config.d/` showed only `no`. Wrong.
+2. Guess: keyboard-interactive login still accepts passwords. `sudo sshd -T | grep -i kbdint` showed `no`. Wrong.
+3. Test: attack again while watching `journalctl -u ssh -f`. Passwords were rejected outright, so timing is the likely cause: the earlier run came before the restart took effect.
+
+fail2ban had counted 8 failures and banned nobody, because its limit was not reached.
+**Correction (2026-12-31):** the lab notes say `PermitRootLogin no` was also set. It is **not** in the live config. Passwords are off for every account, root included, but root login with a key is not explicitly blocked. Open: add the line, restart SSH, and check with `sudo sshd -T | grep -i permitrootlogin`.
+
 ### Build 14: Suricata IDS
 **Theory:** default ET rules (53,718) match known-bad signatures; a plain port scan matched nothing. **Experiment:** custom rule `alert tcp any any -> $HOME_NET any (msg:"POSSIBLE PORT SCAN detected"; flags:S; detection_filter: track by_src, count 20, seconds 10; sid:1000001; rev:1;)`. **Bug:** nothing fired. `suricata -T` said 53,719 rules loaded, true but irrelevant: `-T` runs a throwaway process. The live service had restarted when `local.rules` wasn't yet correct and loaded only the defaults (`/var/log/suricata/suricata.log`: "No rule files match the pattern"). **Fix:** restart once the file was right; check the live log; re-scan from the Mac -> repeated alerts. My earlier `grep local.rules` diagnostic was a red herring (`-T` never prints filenames).
+
+**Commands, results and fixes**
+```
+sudo apt install suricata
+sudo suricata-update
+sudo systemctl enable --now suricata
+sudo suricata -T -c /etc/suricata/suricata.yaml   # checks the config only (flags as usually written; not recorded exactly)
+sudo systemctl restart suricata
+```
+Rule in `/var/lib/suricata/rules/local.rules`:
+```
+alert tcp any any -> $HOME_NET any (msg:"POSSIBLE PORT SCAN detected"; flags:S; detection_filter: track by_src, count 20, seconds 10; sid:1000001; rev:1;)
+```
+Test, from the Mac: `nmap -Pn -sT -T4 -p1-1000 192.168.0.46`
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Default rules (53,718) ignored a port scan | they look for known threats, not scanning | the custom rule above |
+| The custom rule stayed silent although `-T` passed | `-T` is a separate process; the running service had started before the file was right | restarted, then read `/var/log/suricata/suricata.log` |
+
+**Result:** `POSSIBLE PORT SCAN detected` in `fast.log`.
+
+**How the silent rule was tracked down**
+1. The rule file was correct (`cat /var/lib/suricata/rules/local.rules`).
+2. `suricata -T` loaded 53,719 rules: the 53,718 defaults plus ours. Searching its output for the file name found nothing, but it never prints file names, so that check meant nothing.
+3. `HOME_NET` was checked: it is `192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12`, so it covers both networks used in this project.
+4. The service's own log showed the cause: it had started before the rule file was right.
 
 ### Build 16: MQTT security
 **Goal:** SENTINEL telemetry/command messaging. **Steps:** mosquitto + clients; anonymous plaintext pub/sub shown insecure; `allow_anonymous false` + password file; TLS on 8883 with a cert from the project CA; per-topic ACLs (user `telemetry` may only write `sentinel/telemetry`; user `sentinel` full access).
 **Bugs and fixes:** (1) broker wouldn't start: passwd file `root:root 600` -> `chown mosquitto:mosquitto`, `chmod 640`; found in `/var/log/mosquitto/mosquitto.log`, not journalctl. (2) TLS failed: certs under `/home/...` not traversable -> copy to `/etc/mosquitto/certs/` with correct owner. (3) `mosquitto_passwd` as root can reset ownership (recurring). (4) TLS listener replaced 1883, so plain `localhost` tests had nothing to connect to. (5) cert SAN is `IP:192.168.0.46`, so connect by IP, not `localhost`. (6) QoS 0 gives no ack, so verify ACLs from a subscriber.
 **Evidence:** credentialed pub/sub worked (user paste); TLS 8883 served the new chain (`openssl s_client`, Build 17). **Closed in Build 26** (anonymous-rejection and ACL tests re-run and recorded).
+
+**Commands, results and fixes**
+Settings: no anonymous access, a password file, TLS on port 8883, and per-topic rules. 
+```
+sudo apt install mosquitto mosquitto-clients
+sudo mosquitto_passwd -c /etc/mosquitto/passwd sentinel     # -c creates the file (usual form; not recorded exactly)
+sudo mosquitto_passwd /etc/mosquitto/passwd telemetry       # no -c, or it would wipe the first user
+sudo chown mosquitto:mosquitto /etc/mosquitto/passwd
+sudo chmod 640 /etc/mosquitto/passwd
+sudo mkdir -p /etc/mosquitto/certs
+```
+```
+sudo cp ca.crt mosquitto.crt mosquitto.key /etc/mosquitto/certs/       # from inside certs/
+sudo chown mosquitto:mosquitto /etc/mosquitto/certs/*
+sudo chmod 640 /etc/mosquitto/certs/mosquitto.key
+sudo chmod 644 /etc/mosquitto/certs/ca.crt /etc/mosquitto/certs/mosquitto.crt
+sudo systemctl restart mosquitto
+sudo tail -15 /var/log/mosquitto/mosquitto.log
+```
+| Bug | Cause | Fix |
+|---|---|---|
+| Broker would not start | password file readable by root only | owner `mosquitto`, mode `640` |
+| TLS failed | the broker cannot enter `/home` | copied certificates to `/etc/mosquitto/certs/` |
+| Old tests could not connect | TLS on 8883 had replaced plain 1883 | `-p 8883 --cafile certs/ca.crt` |
+
+**Settings files**
+| File | Purpose |
+|---|---|
+| `/etc/mosquitto/conf.d/auth.conf` | no anonymous access, password file, topic-rule file |
+| `/etc/mosquitto/conf.d/tls.conf` | port 8883 and the three certificate files |
+| `/etc/mosquitto/aclfile` | `sentinel` may use every topic; `telemetry` may only write `sentinel/telemetry` |
+
+These need root to read, so this table comes from the original plan, not from reading them again.
+**Order of work:** open broker shown to be insecure, then login, TLS, topic rules. Both `telemetry` tests first gave `Connection refused`: the client was using the old port, then `localhost`, which the certificate did not cover at the time.
 
 ### Build 17: CA rotation after a key leak (2026-12-13)
 **Discovery:** `git ls-files` showed `certs/*.key`, `net/ca.key`, `net/server.key` committed in `f14bdf3` and pushed to a **public** repo; the only `.gitignore` lived in `net/` and never covered root `certs/`.
@@ -183,19 +387,70 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 **Bugs:** first test had no server running (my unset `$TMPDIR`): "Connection refused" is not a TLS result. `net/tls_client.py` had `cafile="ca.rst"` (typo). A stray root-level `mosquitto.key` didn't match the new cert; deleted. Mosquitto's log is mode 600, so verified via `openssl s_client`.
 **Ops:** leaf certs expire in 180 days, CA in 365 days; re-copy certs to `/etc/mosquitto/certs/` and restart after any re-issue.
 
+**Commands, results and fixes**
+**Found with** `git ls-files`. Whoever has the CA key can create certificates we would trust, so everything was replaced.
+```
+git rm --cached <each key and certificate>
+openssl req -x509 -newkey rsa:3072 -nodes -keyout ca.key -out ca.crt -days 365 -subj "/CN=Sentinel Lab CA 2" ...
+openssl req -newkey rsa:2048 -nodes -keyout <name>.key -out <name>.csr -subj "/CN=<name>"
+openssl x509 -req -in <name>.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out <name>.crt -days 180 -extfile <name>.ext
+```
+(`...` stands for the CA extension options: `CA:TRUE,pathlen:0`, `keyCertSign`, `cRLSign`.)
+
+| Client presents | Result |
+|---|---|
+| New certificate | accepted |
+| No certificate | `certificate required` |
+| Certificate from a foreign CA | `unknown ca` |
+| Old leaked certificate | `unknown ca` |
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Every test said "Connection refused" | an unset `$TMPDIR`, so the server never started | re-ran; a refused connection is not a TLS result |
+
 ### Build 17b: purge keys from git history
 `git bundle` backup -> `git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch certs net/ca.* net/server.* ...' --prune-empty -- --all` -> delete `refs/original/*`, `git reflog expire --expire=now --all`, `git gc --prune=now` -> `git push --force-with-lease=main:<old-sha>`. **Verified:** no key paths in any commit, no `BEGIN ... PRIVATE KEY` blob in the object database, fresh clone of GitHub clean; backups deleted.
 **Gotcha:** right after the rewrite the same check still found the keys because `refs/original` and the reflog kept the old commits alive. `--force-with-lease` with the expected SHA overwrites only what you last saw. Commit hashes changed from `f14bdf3` on; other clones must `git fetch && git reset --hard origin/main`.
 **Limit:** GitHub may serve old commits by SHA/forks/caches until its GC; that is why *rotation*, not purge, is what protects you.
+
+**Commands, results and fixes**
+```
+git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch <key paths>' --prune-empty -- --all
+git reflog expire --expire=now --all
+git gc --prune=now
+git push --force-with-lease=main:<old-sha>
+```
+| Bug | Cause | Fix |
+|---|---|---|
+| Keys still found after the rewrite | `refs/original` and the reflog kept the old commits | deleted both, then `git gc` |
+
+**Result:** a fresh clone has no keys.
 
 ### Build 18: ROS 2 install (2026-12-13/14)
 **Environment finding:** the PC is Ubuntu 26.04, so ROS 2 **Jazzy (24.04 only) is the wrong target**; the ROS apt repo has a `resolute` suite and the current distro is **Lyrical Luth**. I checked the packages exist before giving install commands: `ros-lyrical-{ros-base,demo-nodes-py,sros2,teleop-twist-keyboard}`, `ros-dev-tools`, via `ros2-apt-source_1.3.0.resolute_all.deb`.
 **Experiment:** `source /opt/ros/lyrical/setup.bash` -> `ROS_DISTRO=lyrical`; talker/listener demo passed with zero config; discovery sockets on UDP 7400/7412/7413.
 **Theory:** ROS 2 nodes talk over DDS/RTPS; discovery by UDP multicast; `ROS_DOMAIN_ID` partitions traffic but is not security.
 
+**Commands, results and fixes**
+```
+sudo dpkg -i /tmp/ros2-apt-source.deb
+sudo apt update
+sudo apt install -y ros-lyrical-ros-base ros-lyrical-demo-nodes-py ros-lyrical-sros2 ros-lyrical-teleop-twist-keyboard ros-dev-tools
+source /opt/ros/lyrical/setup.bash
+ros2 run demo_nodes_py talker        # terminal 1
+ros2 run demo_nodes_py listener      # terminal 2
+```
+| Bug | Cause | Fix |
+|---|---|---|
+| The planned version (Jazzy) does not fit | it supports Ubuntu 24.04; this PC runs 26.04 | installed Lyrical |
+
 ### Build 19: `/cmd_vel` hijack
 **Setup (same machine):** stand-in robot `ros2 topic echo /cmd_vel`; legit operator `ros2 topic pub -r 1 ... linear.x 0.1`; rogue `ros2 topic pub -r 10 ... linear.x 2.0, angular.z 5.0` with no credentials.
 **Result:** robot received 8 legit and 28 rogue messages. **Theory:** a topic has no owner; every publisher reaches every subscriber, so the loudest dominates; a real robot also needs a watchdog / command arbitration (threat model: Motors DoS/safety). **Not tested:** the Mac as attacker (ufw allows only 22, so its RTPS discovery would be dropped).
+
+**Commands, results and fixes**
+**Setup:** a stand-in robot listening with `ros2 topic echo /cmd_vel`, a legitimate operator sending once a second, and a second program with no credentials sending ten times a second.
+**Seen:** the robot received 8 legitimate and 28 rogue messages. ROS 2 has no login by default.
 
 ### Build 20: SROS2 (2026-12-14 to 2026-12-16)
 **Setup:** `ros2 security create_keystore sros2_keystore` (CA `CN=sros2CA`), `create_enclave` for `/sentinel/robot` and `/sentinel/operator`; keystore git-ignored (`git check-ignore` verified). **Finding:** generated governance is strict (reject unauthenticated, encrypt discovery and data, sign RTPS) but generated permissions allow `rt/*` (every topic) -> not least-privilege.
@@ -217,6 +472,33 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 - `sec.sh` vanished from the scratch area (twice) -> now in the repo.
 **Theory:** authentication (CA-signed cert) vs authorization (signed `permissions.xml`); `Enforce` refuses to run without security (the default `Permissive` falls back to unsecured: documented, untested here). Same pattern as mTLS (Build 9) and mosquitto ACLs (Build 16).
 
+**Commands, results and fixes**
+```
+ros2 security create_keystore sros2_keystore
+ros2 security create_enclave sros2_keystore /sentinel/robot          # also /sentinel/operator, /sentinel/camera
+ros2 security create_permission sros2_keystore /sentinel/robot sros2/policies/robot.policy.xml    # one per badge
+```
+Running a test:
+```
+source sros2/tests/sec.sh
+robot_listen 14 /tmp/robot.log
+( secure /sentinel/operator; python3 "$N" send 0.5 6 operator )
+grep -c RECEIVED /tmp/robot.log
+```
+| Test | Result |
+|---|---|
+| Operator badge drives the robot | works, 12 received |
+| Program with no badge | ignored, 0 received |
+| Robot badge tries to drive | refused: `rt/cmd_vel topic not found in allow rule` |
+| Camera badge tries to drive | refused, same error |
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Old open permissions stayed after "applying" new ones | empty XML elements made the tool reject the file | removed them, then read the result back |
+| "0 received" meant nothing | the attacker never started (invalid `--no-daemon` option) | made the sender print proof that it ran |
+| Test 3 passed for the wrong reason | the node name did not match, so it crashed early | added a node-name argument |
+| Nodes refused to start | each needs `rosout`, `parameter_events` and its own helper service | allowed only those three |
+
 ### Build 21: camera enclave and final report (2026-12-16)
 **Experiment:** `/sentinel/camera` enclave (`camera.policy.xml`: publish `camera/image_raw`, rosout, parameter_events, own `get_type_description`); read back; badge verified against the keystore CA. **Test 4:** valid camera badge (node `camera`) tries to publish `cmd_vel` -> exit 3, `rt/cmd_vel topic not found in allow rule`, robot received 0: a compromised node *with a genuine badge* still can't drive.
 **Report:** `docs/security-report.md` written (six attacks, each fixed and re-tested; the "verify, don't assume" lesson). **Process note:** a private-key grep reported 1 hit after I had already pushed; it was my own report text. Check *before* pushing.
@@ -233,6 +515,22 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 6. Three tests, user predicted works / blocked / works. Actual: **works** (12 received), **blocked** (0), **blocked** (exit 3). User was wrong on Test 3: a valid badge is not a licence. 
 **Verified (previously an assumption):** a robot node counted publishers on `/cmd_vel`: **1** while the badge-holding operator ran, **0** while the badgeless stranger ran. The stranger is never discovered, and it receives no error (it prints "publisher created", "done", exit 0).
 **Bugs/mistakes this session:** study-guide claim about Test 2 was an inference until verified (corrected); `plan.md` had duplicated sections from my repeated `replace("## Next steps", ...)` (this file replaces it); Build 18 was still marked "in progress". **Cleanup:** `~/sros2_practice` and `~/practice_robot.policy.xml` are throwaways.
+
+**Commands, results and fixes**
+```
+ros2 security create_keystore ~/sros2_practice
+ros2 security create_enclave ~/sros2_practice /practice/robot
+openssl x509 -in ~/sros2_practice/enclaves/practice/robot/cert.pem -noout -subject -issuer
+ros2 security create_permission ~/sros2_practice /practice/robot ~/practice_robot.policy.xml
+```
+**Seen**
+- `Enforce` with a missing badge refuses to start. `Permissive` runs with no security and does not stop.
+- Permissions belong to the badge, not the node name.
+
+| Bug | Cause | Fix |
+|---|---|---|
+| `policy file does not exist` | the file was shown but never created | created it |
+| The camera badge could not publish images | a hidden topic, `camera/image_raw/_buf_cpu`, was missing | added it to the policy |
 
 ### Build 23: self-check questions on the ROS part (2026-12-30)
 **Goal:** find what did and did not stick from the replay. Questions are at the end of `docs/ros-walkthrough.md`.
@@ -268,6 +566,21 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **Transient:** the first `git push` failed with `Could not resolve host: github.com` (slow Wi-Fi after the switch: 359 ms to the router). A retry worked.
 **Status:** DONE. Next: MQTT ACL/anonymous checks (Item 2), now with `-h localhost`.
 
+**Commands, results and fixes**
+```
+ip -br addr
+openssl req -newkey rsa:2048 -nodes -keyout mosquitto.key -out mosquitto.csr -subj "/CN=sentinel-broker"
+openssl x509 -req -in mosquitto.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out mosquitto.crt -days 180 -extfile mosquitto_ext.cnf
+openssl verify -CAfile certs/ca.crt certs/mosquitto.crt
+openssl s_client -connect 192.168.1.17:8883 -CAfile certs/ca.crt -verify_ip 192.168.1.17
+```
+It was then installed with the Build 16 copy commands.
+
+| Bug | Cause | Fix |
+|---|---|---|
+| The certificate did not cover the new address | it named only the old IP | re-issued with `localhost`, `127.0.0.1` and both IPs |
+| My check reported a false mismatch | `-verify_hostname` treats an IP as a name | `-verify_ip` |
+
 ### Build 25: rogue_watch redesign, keyed by MAC, `--baseline` (2026-12-30)
 **Goal:** (user request) keep every device ever seen, old network and new, so alerts still work after switching networks; key the list by MAC; add `--baseline`.
 **Why key by MAC:** a MAC identifies a device across networks; an IP does not (another network can reuse `192.168.1.x` for different devices, which would raise false spoofing alerts). But spoof detection is *about* the IP-to-MAC relation, so the file now stores, per device, the IP it had on each network, and the code derives "who owns this IP on this network" from that.
@@ -296,6 +609,15 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 
 **Bug caught before it shipped (mine):** my first test file hard-coded the router's real MAC (copied from the user's device list). Committing it would have published a real device identifier on a public repo; the commit-and-push call was blocked, which prompted the review. Fix: the test now reads the router's MAC from the local list at run time. Then every one of the 21 real MACs was searched for in all tracked and about-to-be-committed files: no hits. **Lesson:** test fixtures made from real data are private data; scan what you are about to publish for values from your own private files, not just for key blocks. Also: use `git add <named files>`, not `git add -A`.
 
+**Commands, results and fixes**
+```
+sudo python3 net/rogue_watch.py 192.168.1.0/24
+sudo python3 net/rogue_watch.py 192.168.1.0/24 --baseline
+python3 net/rogue_watch.py --forget <mac>            # stop the watcher first; use sudo if the list is owned by root
+python3 net/test_rogue_watch.py
+```
+**Changed:** devices are remembered by MAC across networks, and a spoof alert repeats on every scan. The trusted owner is never overwritten.
+
 ### Build 26: MQTT end-to-end re-test (2026-12-30)
 **Goal:** turn "reported by the user" into recorded evidence for Build 16's anonymous-rejection and ACL claims.
 **Theory:** MQTT CONNACK code 5 = "not authorised". A QoS 0 publish gets **no acknowledgement**, so a publish that an ACL silently drops looks identical to one that worked: the only proof is on the subscriber side.
@@ -315,6 +637,21 @@ Requested by the user ("do the changes you mentioned ... and check them"). Throw
 **User decisions (2026-12-30):** (1) replacing the weak MQTT passwords: *leave for now*; (2) purging the old SSH-lab password from public git history (commit `a6c04d2` onward, needs a force-push): *leave for now*. Both stay open in section 7 and in the report.
 **Not proven:** TLS rejecting an expired or wrong-name certificate on the broker (only wrong CA/no CA seen); brute-force resistance of MQTT (no fail2ban jail for mosquitto).
 
+**Commands, results and fixes**
+```
+mosquitto_sub -h localhost -p 8883 --cafile certs/ca.crt -u sentinel -P '<password>' -t 'sentinel/#' -v
+mosquitto_pub -h localhost -p 8883 --cafile certs/ca.crt -t sentinel/telemetry -m "anon"
+mosquitto_pub -h localhost -p 8883 --cafile certs/ca.crt -u telemetry -P '<password>' -t sentinel/telemetry -m "battery 42"
+mosquitto_pub -h localhost -p 8883 --cafile certs/ca.crt -u telemetry -P '<password>' -t sentinel/cmd_vel -m "go fast"
+```
+| Test | Result |
+|---|---|
+| No login | `Connection Refused: not authorised` |
+| Allowed topic | delivered |
+| Forbidden topic | not delivered, and no error is shown |
+
+**Found:** both broker passwords are weak. Replacing them is deferred.
+
 ### Build 27: SROS2 wire capture (2026-12-30), DONE
 **Goal:** prove with a packet capture that SROS2 traffic is unreadable on the network (closes the "tampering / information disclosure" partial in the threat model).
 **Theory:** ROS 2 sends each message as an RTPS packet over UDP; without security the message bytes sit in the packet in plain form. With governance `data_protection ENCRYPT` they should be scrambled. We send a Twist with `linear.x = 1234.5678` and search the capture for the 8-byte little-endian double of that value. Two programs on one machine would use Fast DDS shared memory, which never touches the network, so `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` forces UDP.
@@ -333,6 +670,22 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **Not proven:** only same-machine traffic was captured (forced UDP over the local interface), not a Mac-to-PC capture across the network; no test of an active attacker who replays recorded packets (SROS2 should reject them, untested).
 **Cleanup:** `rm -rf ~/sentinel_wire_capture` (raw packet captures stay out of the repo).
 
+**Commands, results and fixes**
+```
+bash sros2/tests/wire_capture.sh
+rm -rf ~/sentinel_wire_capture
+```
+| Case | Robot received | Readable commands in the capture |
+|---|---|---|
+| Security off | 15 | 15 |
+| SROS2 on | 14 | 0 |
+
+| Bug | Cause | Fix |
+|---|---|---|
+| `AMENT_TRACE_SETUP_FILES: unbound variable` | `set -u` clashes with ROS's setup file | `set +u` around the `source` line |
+
+**Surprise:** the text `cmd_vel` still appeared 3 times. It was in the permission files, which are signed but not secret.
+
 ### Build 28: key hygiene (2026-12-31), part 1 DONE
 **Goal:** know where every private key lives, who can read it, and remove what is not needed. Read-only audit first (no key contents printed), then fixes.
 **Theory:** a private key is only as safe as the file mode and folder around it. Mode `600` = owner only; `664` = every local user can read. Whoever holds a CA key can mint valid certificates (TLS) or badges (SROS2), so CA keys matter more than leaf keys. A *symlink's own* mode always shows as `777`; the mode that counts is the target's (`stat -L`).
@@ -342,6 +695,21 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **Expiry dates:** server, client and broker certs expire in **June 2027**; the CA on **13 Dec 2027**; the evil-CA test certs in Jan 2027.
 **Part 2, rotation checker (2026-12-31):** `net/cert_expiry.sh [warn-days]` prints days left for each TLS and SROS2 certificate (public files only, never a key) and exits 1 if one is expired or inside the warning window (default 60 days). Tested both paths: threshold 400 flagged the 5 TLS certificates and exited 1; threshold 60 exited 0. First run: `ca.crt` 347 days left, server and client 162, broker 179 (installed copy matches); SROS2 CA and enclaves about 3,630 days (they are issued for 10 years, TLS ones for 6 to 12 months). So the TLS certificates are the ones that will expire first (June 2027). Renewal plan: re-issue leaf certificates by about April 2027 and the CA by about October 2027 (then re-issue every leaf under it). Run the checker now and then, for example monthly.
 **Still open:** (a) move the CA keys (`certs/ca.key`, `evil_ca.key`, SROS2 `private/ca.key.pem`) to offline storage (needs a USB stick or a second machine; they are only needed to issue new certificates, badges or permissions); (b) ~~rotation reminders~~ checker written, an automatic schedule (cron) not set; (c) the enclave keys must stay with their component.
+
+**Commands, results and fixes**
+```
+find sros2_keystore -name '*key.pem' -printf '%m %p\n'
+stat -L -c '%a %n' sros2_keystore/private/*.pem      # -L checks the real file, not the link
+chmod -R go-rwx sros2_keystore
+bash net/cert_expiry.sh                              # warns at 60 days
+bash net/cert_expiry.sh 90
+```
+| Bug | Cause | Fix |
+|---|---|---|
+| SROS2 private keys were readable by every local user | the tool's default file modes | `chmod -R go-rwx`, then re-tested: 9 received, 0 errors |
+| I reported two keys as mode `777` | they were links | `stat -L` |
+
+Two old broker keys and the practice keystore were deleted.
 
 ### Build 29: ARP-spoof lab (2026-12-31), DONE (variant C not run)
 **Goal:** test `rogue_watch.py` against real ARP spoofing without touching the home network.
@@ -363,10 +731,67 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **Limits:** `gateway_check.py` protects only the host it runs on, runs once per call (no schedule yet), and trusts the baseline. The final monitor alert was caused by the listener answering the scan, not by the victim's poisoned table. Variant C not run. **Teardown:** namespaces and bridge removed by the user, checked.
 **Bug (mine):** I told the user to stop the listener with `sudo kill %1`. `%1` is a shell job number that `sudo` cannot see, so it kept running. Stop it with `fg` then Ctrl+C, or by process number.
 
+**Commands, results and fixes**
+**Build it:** four small computers on a private switch with no link to the real network.
+```
+sudo ip link add br-lab type bridge
+sudo ip link set br-lab up
+for spec in gw:10.99.0.1 victim:10.99.0.2 mon:10.99.0.9 atk:10.99.0.66; do
+  n=${spec%%:*}; ip=${spec##*:}
+  sudo ip netns add $n
+  sudo ip link add veth-$n type veth peer name eth0 netns $n
+  sudo ip link set veth-$n master br-lab
+  sudo ip link set veth-$n up
+  sudo ip netns exec $n ip addr add $ip/24 dev eth0
+  sudo ip netns exec $n ip link set eth0 up
+  sudo ip netns exec $n ip link set lo up
+done
+bridge link        # safety check: only veth-* may be listed
+```
+**Normal state and baseline:**
+```
+sudo ip netns exec victim ping -c 2 10.99.0.1
+sudo ip netns exec victim ip neigh
+sudo ip netns exec mon python3 net/lab/monitor.py
+```
+**Attack:** `atk` sent forged ARP replies claiming the gateway's address (Scapy). Variant A was a single forged reply. In variant B the attacker also answered the monitor's scan.
+
+**Detect:**
+```
+sudo ip netns exec victim ip neigh flush dev eth0
+sudo ip netns exec victim ping -c 1 10.99.0.1
+sudo ip netns exec victim python3 net/gateway_check.py --gateway 10.99.0.1 --known net/lab/lab_known.json
+sudo ip netns exec mon python3 net/lab/monitor.py
+```
+| Case | Seen |
+|---|---|
+| Before the attack | `[ok]`, gateway MAC matches |
+| A, network scan | silent: a scan cannot see another machine's ARP table |
+| A, `gateway_check.py` on the victim | `[ALERT] possible ARP poisoning of this machine` |
+| B, network scan, before the fix | silent |
+| B, network scan, after the fix | `[ALERT] possible ARP spoofing` |
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Watcher ignored the impostor's answer | Scapy's `srp()` keeps one answer per question | `multi=True`, plus a test |
+| First variant B test proved nothing | the forged packet was sent before the scan began | answered during the scan instead |
+| 3 offline tests failed | they used `192.168.1.50`, which a real device now has | tests pick unused addresses |
+| `sudo kill %1` cannot stop a background job | `%1` is known only to the shell, not to `sudo` | `fg` then Ctrl+C, or kill by process number |
+
+**Take it down:**
+```
+for n in gw victim mon atk; do sudo ip netns del $n; done
+sudo ip link del br-lab
+sudo rm -rf net/__pycache__        # created by running Python as root
+```
+**On the real network:** `python3 net/gateway_check.py` (no sudo). Result: `[ok]`.
+
 ### Build 30: closing the security track (2026-12-31)
-**Report v2** (`docs/security-report.md`): results through Build 29, and open items split into accepted, unfinished, untested and waiting for later phases. **`docs/command-log.md`:** commands, results, bugs and fixes for every build. Commands that were never recorded are marked as such, passwords are placeholders, and attack steps are described rather than listed.
+**Report v2** (`docs/security-report.md`): results through Build 29, and open items split into accepted, unfinished, untested and waiting for later phases.
 **Next:** the untested items (section 7), then Phase 1, the simulated rover.
-**Audit (2026-12-31):** the user asked whether everything was recorded. Found and fixed: the theory index stopped at Build 22, the Build 25 status was out of date, and Builds 7, 10 and 23 were missing from the command log.
+**Audit (2026-12-31):** the user asked whether everything was recorded. Found and fixed: the theory index stopped at Build 22, the Build 25 status was out of date, and Builds 7, 10 and 23 had no commands entry.
+**Merge (2026-12-31):** the separate command log was folded into the build chapters above and removed, so there is one master file. Added from the original plan: project history, file map, Build 7, and the SSH, Suricata and MQTT debugging steps. Checking against the live settings found that `PermitRootLogin no` was recorded but never set.
+**Cannot be recovered:** output of Builds 1-4, the first live ARP test, the MQTT subscriber's side, and the alert lines from the live watcher run.
 
 ---
 
@@ -396,6 +821,7 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 | 12-31 | Reported two SROS2 CA keys as world-writable (`777`) | they were symlinks; `ls` and `find` show the link's own mode | `ls -l`, `stat -L`: real file was `664`; now `600` | check the target of a symlink, not the link |
 | 12-31 | Watcher silent while an impostor answered for the gateway | Scapy `srp()` keeps one answer per question by default | `multi=True`, plus a test | tests with fake input do not cover the code that gathers it |
 | 12-31 | 3 offline tests failed | tests hard-coded `192.168.1.50`, which a real device now uses | pick unused addresses | do not mix fixed test data with live data |
+| 12-31 | `PermitRootLogin no` recorded as set, but missing from the live SSH config | the notes were never checked against the running system | notes corrected; setting it is open | check records against the live system too |
 | 12-29 | Practice apply failed | policy file never created | wrote it | tell the user to create files |
 | 12-29 | Minimal-policy node wouldn't start | `rosout` etc. not allowed | add the three start-up minimums | every node needs housekeeping |
 | 12-30 | `plan.md` had duplicate sections | repeated `replace()` on a repeated heading | rewrite | never replace a non-unique heading |
@@ -403,7 +829,7 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 ---
 
 ## 7. Next steps (update after every step)
-**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). **Do the untested items before Phase 1**, in this order: (a) stolen badge, (b) ARP variant C, (c) ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
+**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) stolen badge, (b) ARP variant C, (c) ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.
@@ -411,4 +837,5 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 5. **`rogue_watch.py`:** live run on the new network (2026-12-31): the user reports the real list now holds 25 devices (22 before the move), and predicted correctly that a phone joining after start-up gives `[ALERT] new device` (unknown MAC), not `[info]` (known MAC, new network or IP). The terminal output itself was not pasted, so the alert lines are not recorded. Flaw fixed and tested offline (Build 25). Real ARP-spoof lab done (Build 29). Still to do: the old network, where the `.106` test entry should fire a spoof alert.
 6. **Key hygiene:** permissions fixed and stray keys deleted (Build 28). Rotation checker written (`net/cert_expiry.sh`). Still to do: move the CA keys offline (USB or second machine) and optionally schedule the checker (leaf certs expire June 2027, CA 13 Dec 2027).
 7. **Parked:** BLE watcher (`net/bt_watch.py`, bleak), IPv6 NDP, VLAN/guest isolation, rotating MACs, rogue APs (`nmcli dev wifi list`), MAC spoofing, multicast PC<->Mac, the `nft`/`iptables` check for the `-sS` result, Stage 0 leftovers (RTC clock fix, Timeshift snapshot), prompt-injection test once the agent exists.
-8. **After the untested items: Phase 1** (URDF rover in Gazebo), then hardware. Security track summarised in Build 30.
+8. **SSH (small, needs sudo):** set `PermitRootLogin no` (see Builds 12-13).
+9. **After the untested items: Phase 1** (URDF rover in Gazebo), then hardware. Security track summarised in Build 30.
