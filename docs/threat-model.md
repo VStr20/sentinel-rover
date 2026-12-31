@@ -86,5 +86,6 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 - v1.10: camera policy fixed (`_buf_cpu` topic allowed); a camera-badge attacker can spoof images but not drive.
 - v1.9: tested that SROS2 permissions are per badge, not per node name (Build 23b); a camera-policy bug was found (hidden `_buf_cpu` topic).
 - v1.11: `rogue_watch.py` now keyed by MAC across networks with repeating spoof alerts (Build 25); broker certificate re-issued for the network change (Build 24).
+- v1.14: key hygiene audit (Build 28): SROS2 keystore tightened from group/world-readable to owner-only; stray pre-rotation keys deleted. CA keys still on the daily PC.
 - v1.13: wire capture (Build 27) confirms `/cmd_vel` payload encryption; tampering row mitigated; new accepted row for the plaintext permissions documents. Not tested: cross-machine capture, replay of recorded packets.
 - v1.12: MQTT marked mitigated after end-to-end re-test (Build 26); new finding: weak MQTT passwords.

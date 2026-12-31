@@ -122,6 +122,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 23b | Tested my untested claims (Permissive, node name, camera) | done; camera policy bug found and fixed | below |
 | 24 | Network change, broker cert re-issue | done, verified over the wire | below |
 | 27 | SROS2 wire capture | done: marker 15 found plain, 0 found secure | below |
+| 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done offline (18/18 tests); live run pending | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -321,6 +322,15 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 **Not proven:** only same-machine traffic was captured (forced UDP over the local interface), not a Mac-to-PC capture across the network; no test of an active attacker who replays recorded packets (SROS2 should reject them, untested).
 **Cleanup:** `rm -rf ~/sentinel_wire_capture` (raw packet captures stay out of the repo).
 
+### Build 28: key hygiene (2026-12-31), part 1 DONE
+**Goal:** know where every private key lives, who can read it, and remove what is not needed. Read-only audit first (no key contents printed), then fixes.
+**Theory:** a private key is only as safe as the file mode and folder around it. Mode `600` = owner only; `664` = every local user can read. Whoever holds a CA key can mint valid certificates (TLS) or badges (SROS2), so CA keys matter more than leaf keys. A *symlink's own* mode always shows as `777`; the mode that counts is the target's (`stat -L`).
+**Findings:** (1) the SROS2 keystore was group/world-readable: `ca.key.pem` and the three enclave `key.pem` files `664`, folders `775` (set by `ros2 security create_keystore` and the umask, not chosen by anyone). (2) `certs/*.key` already `600`; installed broker key `640` owned by mosquitto; nothing key-like tracked in git. (3) Two stray old broker keys from 12-12 in the home and Downloads folders: their public-key fingerprints matched no current certificate (they predate the CA rotation). (4) `~/sros2_practice/` held throwaway practice keys. (5) The SROS2 keystore uses **one** CA key for both identity and permissions (`identity_ca.key.pem` and `permissions_ca.key.pem` are symlinks to `ca.key.pem`).
+**Fixes:** `chmod -R go-rwx sros2_keystore` (files `600`, folders `700`). Re-ran the operator-to-robot positive control: robot received 9, 0 security errors, so nothing broke. Deleted the two stray keys and `~/sros2_practice/` (user approved).
+**Mistake caught (mine):** I first reported two CA keys as `777` (world-writable). They were symlinks; the real file was `664`. Corrected after `ls -l` and `stat -L`. **Lesson:** `find -printf %m` and `ls` report a symlink's own mode; check the target.
+**Expiry dates:** server, client and broker certs expire in **June 2027**; the CA on **13 Dec 2027**; the evil-CA test certs in Jan 2027.
+**Still open:** (a) move the CA keys (`certs/ca.key`, `evil_ca.key`, SROS2 `private/ca.key.pem`) to offline storage (needs a USB stick or a second machine; they are only needed to issue new certificates, badges or permissions); (b) rotation reminders; (c) the enclave keys must stay with their component.
+
 ---
 
 ## 6. Debugging log (all builds, cause -> fix -> lesson)
@@ -346,6 +356,7 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 | 12-30 | Test file contained a real device MAC (about to be pushed publicly) | fixture copied from private data | read it at run time; searched all files for all 21 real MACs | scan outgoing files for your private values |
 | 12-30 | `wire_capture.sh` died: `AMENT_TRACE_SETUP_FILES: unbound variable` | `set -u` plus ROS `setup.bash` reading unset variables | `set +u` around the `source` | strict shell modes and ROS setup files clash |
 | 12-30 | My prediction "`cmd_vel` text invisible when secure" was wrong (3 hits) | permissions XML is signed, not secret, and travels in plaintext in the handshake | read the bytes around each hit | check surprises, do not wave them away |
+| 12-31 | Reported two SROS2 CA keys as world-writable (`777`) | they were symlinks; `ls` and `find` show the link's own mode | `ls -l`, `stat -L`: real file was `664`; now `600` | check the target of a symlink, not the link |
 | 12-29 | Practice apply failed | policy file never created | wrote it | tell the user to create files |
 | 12-29 | Minimal-policy node wouldn't start | `rosout` etc. not allowed | add the three start-up minimums | every node needs housekeeping |
 | 12-30 | `plan.md` had duplicate sections | repeated `replace()` on a repeated heading | rewrite | never replace a non-unique heading |
@@ -358,6 +369,6 @@ CONTROL OK (the method sees plaintext: all 15 delivered commands are readable, 1
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.
 4. **Mac as attacker** vs ROS 2: *skipped for now (2026-12-31)*: the Mac has no ROS 2 installed (would need Docker or a native install). Also needs a temporary ufw rule for the Mac's IP only, removed afterwards. Would also cover the cross-machine capture and the packet-replay gap from Build 27.
 5. **`rogue_watch.py`:** live run on the new network (2026-12-31): the user reports the real list now holds 25 devices (22 before the move), and predicted correctly that a phone joining after start-up gives `[ALERT] new device` (unknown MAC), not `[info]` (known MAC, new network or IP). The terminal output itself was not pasted, so the alert lines are not recorded. Flaw fixed and tested offline (Build 25). Still to do: run it live (new network, then old network where the `.106` test entry should fire a spoof alert), record the output; stage a real ARP-spoof in an isolated lab.
-6. **Key hygiene:** move the CA and SROS2 keystore off the daily PC; set a rotation reminder (leaf 180 days, CA 365).
+6. **Key hygiene:** permissions fixed and stray keys deleted (Build 28). Still to do: move the CA keys offline (USB or second machine) and set rotation reminders (leaf certs June 2027, CA 13 Dec 2027).
 7. **Parked:** BLE watcher (`net/bt_watch.py`, bleak), IPv6 NDP, VLAN/guest isolation, rotating MACs, rogue APs (`nmcli dev wifi list`), MAC spoofing, multicast PC<->Mac, the `nft`/`iptables` check for the `-sS` result, Stage 0 leftovers (RTC clock fix, Timeshift snapshot), prompt-injection test once the agent exists.
 8. **After security:** Phase 1 (URDF rover in Gazebo), then hardware.
