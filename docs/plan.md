@@ -173,7 +173,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 28 | Key hygiene audit | part 1 done (permissions, stray keys); CA keys offline and rotation reminders open | below |
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C not run; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
-| 31 | Stolen badge | in progress: robot obeys a copied badge; cancelling it is next | below |
+| 31 | Stolen badge | in progress: robot obeys a copied badge, even after a new one is issued; cancelling it is next | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -815,7 +815,15 @@ robot_listen 12 ~/sentinel_badge_lab/stolen.log
 grep -c RECEIVED ~/sentinel_badge_lab/stolen.log
 ```
 **Result:** the robot received 9 commands at the thief's speed (1.5; the control used 0.5), 0 security errors. **Prediction 1 was wrong:** the robot obeys. A valid badge works for whoever holds it, and nothing is logged as unusual.
-**Next:** test 2, does a new operator badge from the same CA stop the stolen one?
+**Test 2, new operator badge from the same CA (run by the user):** the old badge was moved away first, because `create_enclave` keeps an existing one.
+```
+mv ~/sentinel_badge_lab/keystore/enclaves/sentinel/operator ~/sentinel_badge_lab/operator_old
+ros2 security create_enclave ~/sentinel_badge_lab/keystore /sentinel/operator
+ros2 security create_permission ~/sentinel_badge_lab/keystore /sentinel/operator sros2/policies/operator.policy.xml
+```
+**Checked:** the two certificates have different fingerprints and the same issuer (`CN=sros2CA`), so the badge really was replaced.
+**Result:** new badge 9 received, stolen badge **also 9**, 0 security errors. **Prediction 2 was wrong:** issuing a new badge does not cancel the old one. Both are signed by the CA the robot trusts, and the stolen one is valid until December 2036.
+**Next:** test 3, cancel the stolen badge.
 
 ---
 
