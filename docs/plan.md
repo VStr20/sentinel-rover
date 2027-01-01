@@ -175,6 +175,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C skipped; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
 | 31 | Stolen badge | done: a copied badge works, even after a new one is issued; only the revocation list stops it | below |
+| 32 | ROS 2 attacker on another machine | in progress: lab built | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -843,6 +844,13 @@ cp ca/crl.pem keystore/enclaves/sentinel/robot/crl.pem
 
 **If a badge is stolen:** make a new badge, revoke the old one, put the list on every robot and node, restart them. If the CA key itself is stolen, a list does not help: replace the CA (Build 17).
 **Limits:** the robot logged nothing about the refused thief, so theft can go unnoticed. The list protects only the nodes that have it. Not tested: whether a running robot picks up a new list without a restart, or keeps going when its list expires. The real keystore has no list, because no badge is revoked.
+
+### Build 32: ROS 2 attacker on another machine (2027-01-01), IN PROGRESS
+**Goal:** repeat the stranger test across a network. Until now the robot and the stranger ran on the same computer.
+**Theory:** a network namespace has its own network stack, so two of them joined by a virtual switch behave like two computers. `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` stops ROS 2 from using shared memory, which would bypass the network.
+**User's predictions:** security off, the robot obeys; security on, it does not.
+**Setup (built by the user):** namespaces `robot` (10.98.0.1) and `other` (10.98.0.2) on the bridge `ros-lab`, same recipe as Build 29. Checked: only `veth-robot` and `veth-other` are attached, so the lab cannot reach the real network.
+**Plan:** (1) security off, stranger drives: proves the two machines can talk; (2) security on, no badge; (3) security on, operator badge: proves a "0" in (2) is the guard and not a broken network.
 
 ---
 
