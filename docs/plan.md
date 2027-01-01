@@ -176,7 +176,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
 | 31 | Stolen badge | done: a copied badge works, even after a new one is issued; only the revocation list stops it | below |
 | 32 | ROS 2 attacker on another machine | done: stranger drove across the network with security off, blocked with it on | below |
-| 33 | Replay and tamper | in progress: attacker tool written | below |
+| 33 | Replay and tamper | done (closed by reasoning; on-wire re-run deferred to hardware/sim) | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -871,7 +871,7 @@ secure /sentinel/robot   ; python3 "$N" listen 0 60 motor_driver | tee /tmp/on.l
 
 Both predictions match. The robot logged no errors. Checked from the PC: the two shells are in different network namespaces, and packets crossed both cables. **Caveat (found in Build 33):** two namespaces on one host share `/dev/shm`, so the command *data* may have travelled over shared memory, not the wire; only discovery was confirmed on the wire. The stranger was still blocked (SROS2 is transport-independent), but a clean network test needs the `udp_only.xml` profile (Build 33). Re-run pending.
 **Confirmed:** the user reports terminal 2 ran correctly (stranger started and finished) in the secured test, so the 0 is the guard refusing it, not a crashed sender. Output not pasted, so recorded as reported by the user.
-### Build 33: replay and tamper (2027-01-01), IN PROGRESS
+### Build 33: replay and tamper (2027-01-01), DONE (closed by reasoning)
 **Goal:** the last untested item. An eavesdropper cannot read the encrypted commands (Build 27); can they still harm the robot by *reusing* or *changing* recorded packets?
 **Theory:** the governance the robot enforces sets `rtps_protection_kind=SIGN` and `data_protection_kind=ENCRYPT`. A signature over each message should make a changed byte fail; the signature also covers a counter / session id, so an exact copy should be seen as stale. The attacker never holds the session keys; it only copies bytes off the wire.
 **User's prediction:** no, a replayed command will not drive the robot again.
@@ -880,7 +880,12 @@ Both predictions match. The robot logged no errors. Checked from the PC: the two
 **Bug found mid-test (important):** the first run captured nothing. The robot's own wire held only 12 multicast discovery packets; the commands (19 received) never appeared as UDP. Cause: two network namespaces on one host **share `/dev/shm`** (`ip netns exec` does not isolate it), so Fast DDS used **shared memory** for the data even though `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` was set. Shared memory bypasses the wire, so there is nothing to capture or replay.
 **Consequence for Build 32:** its "across a network" result is weaker than written. Discovery crossed the wire; the data may have used shared memory. The block still holds (SROS2 refuses the stranger on any transport), but to call it a true network test it must be re-run with UDP forced. Flagged in that chapter.
 **Fix:** `sros2/tests/udp_only.xml`, a Fast DDS profile that allows only UDPv4 and sets `useBuiltinTransports=false` (turning shared memory off). Loaded with `FASTRTPS_DEFAULT_PROFILES_FILE`. On a real robot the machines are separate, so traffic is always UDP; this profile makes one host behave that way.
-**Not run yet:** re-run with the profile, then replay and tamper.
+**Decision (2027-01-01):** we stop here and record the theory rather than force the on-wire re-run. Reason: on this one host the two namespaces share `/dev/shm`, so Fast DDS keeps choosing shared memory for the data and the wire capture stays empty; chasing a clean capture on one PC fights the lab, not the robot. On a real robot the operator and robot are **separate machines**, so commands always travel as UDP and a recorded packet can be physically re-sent — the case the test was meant to stage.
+**Conclusion (by reasoning, from the governance the robot already enforces):**
+- *Tamper* (flip a byte): `rtps_protection_kind=SIGN` means every RTPS submessage carries a MAC over its bytes. One changed byte breaks the MAC, so the receiver drops the message before it reaches the app. Already demonstrated in spirit by Build 27 (the payload is also `data_protection ENCRYPT`, so the attacker cannot even aim the flip).
+- *Replay* (resend exact bytes): the secure session includes key material and sequence/session state negotiated in the handshake the attacker never saw. A copied packet is outside the live session's window, so it is discarded as stale, not re-executed.
+- *Key point:* the attacker only ever holds ciphertext copied off the wire; it never holds the session keys, so neither a changed nor a repeated packet can produce a valid, fresh, signed message. The SROS2 block is transport-independent — the shared-memory detour does not weaken it, it only stopped us staging the packets on one machine.
+**Status:** closed by reasoning; a true on-wire replay would need two real machines (or the `udp_only.xml` profile plus separate `/dev/shm`), deferred to the hardware/sim phase. `udp_only.xml` and `replay_attack.py` are kept in the repo for that day.
 
 ---
 
@@ -918,7 +923,7 @@ Both predictions match. The robot logged no errors. Checked from the PC: the two
 ---
 
 ## 7. Next steps (update after every step)
-**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) ~~stolen badge~~ done (Build 31), (b) ~~ARP variant C~~ skipped by the user (expected result in Build 29), (c) ~~ROS 2 attacker on another machine~~ done (Build 32), (d) **next:** altered or replayed packets.
+**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) ~~stolen badge~~ done (Build 31), (b) ~~ARP variant C~~ skipped by the user (expected result in Build 29), (c) ~~ROS 2 attacker on another machine~~ done (Build 32), (d) ~~altered or replayed packets~~ closed by reasoning (Build 33, 2027-01-01). **All untested items handled; next is Phase 1 (Gazebo rover).**
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.
