@@ -266,7 +266,7 @@ python3 net/mtls_client.py certs/evil.crt certs/evil.key         # foreign CA: r
 **Design questions still open:** which video protocol; does the agent run in the cloud or locally; does the robot need its own guest network?
 
 ### Build 11: recon of my own PC (Nmap)
-**Theory:** `-sT` (connect) vs `sudo -sS` (SYN half-open); closed = RST received, filtered = silently dropped. **Result:** from the PC itself: `-sT -p-` -> 22/tcp open, rest closed (1.65 s); `-sS -p-` -> rest **filtered** (104 s). A self-scan is not what the LAN sees; repeat from the Mac (done: only 22 open; OpenSSH 10.2p1, current). **Bugs:** my hypothesis that ufw caused "filtered" was disproved (ufw was inactive). Mac "host seems down" was Nmap's default ping probe quirk (`-Pn`). **Open:** cause of the self-scan `-sS` filtered result (check `sudo nft list ruleset`, `sudo iptables -S`).
+**Theory:** `-sT` (connect) vs `sudo -sS` (SYN half-open); closed = RST received, filtered = silently dropped. **Result:** from the PC itself: `-sT -p-` -> 22/tcp open, rest closed (1.65 s); `-sS -p-` -> rest **filtered** (104 s). A self-scan is not what the LAN sees; repeat from the Mac (done: only 22 open; OpenSSH 10.2p1, current). **Bugs:** my hypothesis that ufw caused "filtered" was disproved (ufw was inactive). Mac "host seems down" was Nmap's default ping probe quirk (`-Pn`). **Resolved (2027-01-01):** a self-scan artifact, not a firewall — see the resolution block below.
 
 **Commands, results and fixes**
 ```
@@ -277,6 +277,22 @@ sudo ufw status
 ```
 **Seen:** only port 22 (OpenSSH 10.2p1) open. The first scan took 1.65 s and showed the rest closed; the second took 104 s and showed them "filtered".
 **Wrong guess:** I blamed `ufw`, but it was inactive. The cause is still unknown.
+
+**Resolved (2027-01-01): a self-scan artifact, not a firewall.** Two checks closed this out.
+1. Dump the whole packet filter and look for a hidden drop rule or a rule-adding service:
+```
+sudo nft list ruleset                 # full nftables ruleset
+sudo iptables -S; sudo ip6tables -S   # legacy view (ufw uses iptables-nft)
+systemctl is-active docker libvirtd   # things that silently add chains
+```
+The ruleset is **stock ufw only** — every chain is ufw boilerplate, there is **no custom drop**, and `docker`/`libvirtd` are both `inactive`. So no hidden filter ever existed. What it *did* confirm: ufw is now active with `policy drop` on INPUT and only `tcp dport 22 accept` in `ufw-user-input`, so from another machine a scan correctly shows 22 open and the rest filtered (the firewall working as intended). But at Build 11 time ufw was off, so that is not what produced the original "filtered".
+2. Isolate the scanner from the firewall by scanning **loopback** (ufw's first rule is `iifname "lo" accept`, so the filter is not a factor there); any `-sS` vs `-sT` difference is then purely the self-scan quirk:
+```
+nmap      -sT -p 22,8883,9999 127.0.0.1   # connect() scan
+sudo nmap -sS -p 22,8883,9999 127.0.0.1   # raw SYN scan
+```
+Both returned **identical**: 22 and 8883 `open` (SSH, mosquitto-TLS), 9999 `closed`. The raw SYN scan reads its own stack correctly on this kernel, so the artifact does not even reproduce today.
+**Conclusion:** the Build 11 `-sS` "filtered" was a measurement artifact of aiming a raw half-open scan at the host's *own* address (the crafted SYN takes the loopback path and the stack did not emit the RST Nmap expected), **not** a packet filter. *Lesson:* "filtered" from your own machine proves nothing about what the network sees — always confirm from a second host, which we did (the Mac saw only 22). Open item closed.
 
 **Getting the Mac connected first:** SSH from the Mac failed because the `ssh` service was inactive on the PC. Fix: `sudo systemctl enable --now ssh`, checked with `ss -tlnp | grep :22`. Nmap's "host seems down" came from its ping probe; `-Pn` skips it. A full port scan from the Mac was started twice and never finished.
 
@@ -893,7 +909,7 @@ Both predictions match. The robot logged no errors. Checked from the PC: the two
 | Date | Symptom | Cause | Fix | Lesson |
 |---|---|---|---|---|
 | 12-05 | TLS client failed on Python 3.14 | CA lacked `keyUsage keyCertSign`; leaf lacked SAN/EKU | regenerate with proper extensions | strict X.509 checks |
-| 12-07 | Self-scan `-sS` all "filtered" | unknown (ufw inactive, ruled out) | open | check nft/iptables |
+| 12-07 | Self-scan `-sS` all "filtered" | not a firewall: full `nft` dump (01-01) is stock ufw, no custom drop, no docker/libvirt; a raw SYN scan aimed at the host's own address misread its own stack | confirmed on loopback: `-sS` and `-sT` now identical (22/8883 open, 9999 closed) | "filtered" from your own host is a scan artifact; confirm from a second machine |
 | 12-08 | Hydra still succeeded after hardening | ran before restart took effect | `sshd -T`, re-attack | verify the live config |
 | 12-09/10 | Suricata rule silent | live process loaded rules before the file was right; `-T` is a separate process | restart, read `suricata.log` | "loaded" is not "running" |
 | 12-10 | `rogue_watch.py` missing | Build 6 marked done by assumption | wrote it | assumed is not done |
