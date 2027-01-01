@@ -175,7 +175,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C skipped; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
 | 31 | Stolen badge | done: a copied badge works, even after a new one is issued; only the revocation list stops it | below |
-| 32 | ROS 2 attacker on another machine | in progress: lab built | below |
+| 32 | ROS 2 attacker on another machine | counts match predictions; waiting for proof that the stranger ran in the secured test | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -851,6 +851,25 @@ cp ca/crl.pem keystore/enclaves/sentinel/robot/crl.pem
 **User's predictions:** security off, the robot obeys; security on, it does not.
 **Setup (built by the user):** namespaces `robot` (10.98.0.1) and `other` (10.98.0.2) on the bridge `ros-lab`, same recipe as Build 29. Checked: only `veth-robot` and `veth-other` are attached, so the lab cannot reach the real network.
 **Plan:** (1) security off, stranger drives: proves the two machines can talk; (2) security on, no badge; (3) security on, operator badge: proves a "0" in (2) is the guard and not a broken network.
+**Commands** (one terminal per machine):
+```
+sudo ip netns exec robot sudo -u "$USER" -H bash        # terminal 1; use "other" in terminal 2
+source sros2/tests/sec.sh
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+insecure                 ; python3 "$N" listen 0 40 motor_driver | tee /tmp/off.log     # terminal 1
+insecure                 ; python3 "$N" send 1.5 6 stranger                             # terminal 2
+secure /sentinel/robot   ; python3 "$N" listen 0 60 motor_driver | tee /tmp/on.log      # terminal 1
+( insecure; python3 "$N" send 1.5 6 stranger )                                          # terminal 2
+( secure /sentinel/operator; python3 "$N" send 0.5 6 operator )                         # terminal 2
+```
+**Results (run by the user, counts checked in the logs):**
+| Security | Stranger (1.5) | Operator (0.5) |
+|---|---|---|
+| off | 15 received | not run |
+| on | 0 received | 14 received |
+
+Both predictions match. The robot logged no errors. Checked from the PC: the two shells are in different network namespaces, and packets crossed both cables.
+**Gap:** terminal 2 was not pasted, so it is not yet shown that the stranger's program ran during the secured test.
 
 ---
 
