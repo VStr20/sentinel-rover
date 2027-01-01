@@ -869,7 +869,7 @@ secure /sentinel/robot   ; python3 "$N" listen 0 60 motor_driver | tee /tmp/on.l
 | off | 15 received | not run |
 | on | 0 received | 14 received |
 
-Both predictions match. The robot logged no errors. Checked from the PC: the two shells are in different network namespaces, and packets crossed both cables.
+Both predictions match. The robot logged no errors. Checked from the PC: the two shells are in different network namespaces, and packets crossed both cables. **Caveat (found in Build 33):** two namespaces on one host share `/dev/shm`, so the command *data* may have travelled over shared memory, not the wire; only discovery was confirmed on the wire. The stranger was still blocked (SROS2 is transport-independent), but a clean network test needs the `udp_only.xml` profile (Build 33). Re-run pending.
 **Confirmed:** the user reports terminal 2 ran correctly (stranger started and finished) in the secured test, so the 0 is the guard refusing it, not a crashed sender. Output not pasted, so recorded as reported by the user.
 ### Build 33: replay and tamper (2027-01-01), IN PROGRESS
 **Goal:** the last untested item. An eavesdropper cannot read the encrypted commands (Build 27); can they still harm the robot by *reusing* or *changing* recorded packets?
@@ -877,7 +877,10 @@ Both predictions match. The robot logged no errors. Checked from the PC: the two
 **User's prediction:** no, a replayed command will not drive the robot again.
 **Tool:** `sros2/tests/replay_attack.py` reads a pcap of real encrypted `/cmd_vel` packets and re-sends them (`replay` = exact bytes; `tamper` = one byte flipped, checksums recomputed so only the DDS check can reject it).
 **Design (controls first):** (1) security on, operator sends real commands while `tcpdump` on the other machine records them: the robot prints RECEIVED (the path works and the capture holds real commands); (2) replay those bytes: watch the robot; (3) tamper one byte: watch the robot; (4) a capture on the robot side proves the fake packets physically arrived, so "no RECEIVED" means the robot refused them, not that they were lost.
-**Not run yet:** waiting for the user.
+**Bug found mid-test (important):** the first run captured nothing. The robot's own wire held only 12 multicast discovery packets; the commands (19 received) never appeared as UDP. Cause: two network namespaces on one host **share `/dev/shm`** (`ip netns exec` does not isolate it), so Fast DDS used **shared memory** for the data even though `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` was set. Shared memory bypasses the wire, so there is nothing to capture or replay.
+**Consequence for Build 32:** its "across a network" result is weaker than written. Discovery crossed the wire; the data may have used shared memory. The block still holds (SROS2 refuses the stranger on any transport), but to call it a true network test it must be re-run with UDP forced. Flagged in that chapter.
+**Fix:** `sros2/tests/udp_only.xml`, a Fast DDS profile that allows only UDPv4 and sets `useBuiltinTransports=false` (turning shared memory off). Loaded with `FASTRTPS_DEFAULT_PROFILES_FILE`. On a real robot the machines are separate, so traffic is always UDP; this profile makes one host behave that way.
+**Not run yet:** re-run with the profile, then replay and tamper.
 
 ---
 
