@@ -95,7 +95,7 @@ Several of the bugs above shared one shape: something looked applied and was not
 5. The device list and its first baseline have no integrity protection.
 
 **Not tested**
-6. An attacker on another machine against ROS 2 (the Mac has no ROS 2), and altered or replayed packets.
+6. ~~An attacker on another machine against ROS 2, and altered or replayed packets.~~ Tested: Build 32 staged a second machine (a network namespace) — with security off a stranger drove the robot; with security on it was blocked. Build 33 (replay/tamper) is closed by reasoning: on one host the two namespaces share `/dev/shm`, so Fast DDS used shared memory and the packets never reached the wire to be recorded; the SIGN+ENCRYPT governance defeats both a flipped byte (broken MAC) and an exact replay (stale session), and the attacker never holds the session keys. A true on-wire replay is deferred to the hardware/sim phase (two real machines). Caveat: Build 32's "across a network" claim is also weakened by the shared-memory detour; the block holds on any transport, but a clean wire test waits for separate machines.
 7. ~~A stolen badge.~~ Tested in Build 31: it works until it is put on a revocation list. Theft is not detected.
 8. The ARP variant where the attacker has no address of its own (skipped; expected to be missed by the scan and caught by `gateway_check.py`).
 9. The unexplained "filtered" result from the Build 11 self-scan.
