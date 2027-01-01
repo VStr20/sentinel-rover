@@ -1,0 +1,13 @@
+[Unit]
+Description=SENTINEL: check this host's ARP table for a forged gateway MAC
+Documentation=file:///home/vinay/Downloads/sentinel-bot/net/gateway_check.py
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=vinay
+WorkingDirectory=/home/vinay/Downloads/sentinel-bot
+ExecStart=/usr/bin/python3 net/gateway_check.py
+# Exit 0 = MAC matches, 1 = MISMATCH (alert), 2 = could not check.
+# systemd marks 1 and 2 as "failed" so they surface in `systemctl --failed`.

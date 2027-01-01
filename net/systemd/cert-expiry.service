@@ -1,0 +1,11 @@
+[Unit]
+Description=SENTINEL: warn when any certificate is near expiry
+Documentation=file:///home/vinay/Downloads/sentinel-bot/net/cert_expiry.sh
+
+[Service]
+Type=oneshot
+User=vinay
+WorkingDirectory=/home/vinay/Downloads/sentinel-bot
+# Default warn window is 60 days; pass a number to widen it.
+ExecStart=/usr/bin/bash net/cert_expiry.sh
+# Exit 0 = all fine, 1 = something expired or inside the warning window.

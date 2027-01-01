@@ -71,7 +71,7 @@ Attack and defend loop per build; explain concepts only when a build needed them
 - Lab: four network namespaces on a virtual switch with no link to the real network. A forged ARP reply changed the victim's gateway MAC.
 - Bug found by the lab: Scapy keeps only the first answer per question by default, so an impostor answering alongside the real gateway was never seen. The offline tests had missed it because they used made-up scan results. Fixed with `multi=True`; the live re-test alerted.
 - Blind spot found by the lab: a scan cannot see a lie told to one machine. `net/gateway_check.py` closes it by checking the machine's own ARP table: `[ok]` before the attack, `[ALERT]` after.
-- Status: detection works; nothing prevents the attack. Remaining limits: `gateway_check.py` must run on every host and is not scheduled; both tools trust the first baseline; the device list has no integrity protection; IPv6, BLE and randomised MACs are not covered.
+- Status: detection works; nothing prevents the attack. Remaining limits: `gateway_check.py` must run on every host (now scheduled on this one, every 15 min, via systemd); both tools trust the first baseline; the device list has no integrity protection; IPv6, BLE and randomised MACs are not covered.
 
 ### 3.7 Key hygiene (Build 28)
 - The SROS2 private keys were readable by every local user, because of the tool's default file modes. Now owner-only, and the robot test still passes.
@@ -91,7 +91,7 @@ Several of the bugs above shared one shape: something looked applied and was not
 
 **Not finished**
 3. The CA keys are on the daily-use PC. Move them to offline storage.
-4. `gateway_check.py` and `cert_expiry.sh` run only by hand.
+4. ~~`gateway_check.py` and `cert_expiry.sh` run only by hand.~~ Scheduled (2027-01-01) as systemd timers: the ARP check every 15 min, the cert check daily; a gateway mismatch shows in `systemctl --failed`. Units in `net/systemd/`.
 5. The device list and its first baseline have no integrity protection.
 
 **Not tested**

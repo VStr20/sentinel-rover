@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the SENTINEL certificate-expiry check once a day
+
+[Timer]
+# Every day at 09:00 local time (plus a random delay to avoid a thundering herd).
+OnCalendar=*-*-* 09:00:00
+RandomizedDelaySec=300
+# If the machine was off at 09:00, run once after it comes back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
