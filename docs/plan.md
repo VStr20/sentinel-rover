@@ -176,6 +176,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
 | 31 | Stolen badge | done: a copied badge works, even after a new one is issued; only the revocation list stops it | below |
 | 32 | ROS 2 attacker on another machine | done: stranger drove across the network with security off, blocked with it on | below |
+| 33 | Replay and tamper | in progress: attacker tool written | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -870,6 +871,14 @@ secure /sentinel/robot   ; python3 "$N" listen 0 60 motor_driver | tee /tmp/on.l
 
 Both predictions match. The robot logged no errors. Checked from the PC: the two shells are in different network namespaces, and packets crossed both cables.
 **Confirmed:** the user reports terminal 2 ran correctly (stranger started and finished) in the secured test, so the 0 is the guard refusing it, not a crashed sender. Output not pasted, so recorded as reported by the user.
+### Build 33: replay and tamper (2027-01-01), IN PROGRESS
+**Goal:** the last untested item. An eavesdropper cannot read the encrypted commands (Build 27); can they still harm the robot by *reusing* or *changing* recorded packets?
+**Theory:** the governance the robot enforces sets `rtps_protection_kind=SIGN` and `data_protection_kind=ENCRYPT`. A signature over each message should make a changed byte fail; the signature also covers a counter / session id, so an exact copy should be seen as stale. The attacker never holds the session keys; it only copies bytes off the wire.
+**User's prediction:** no, a replayed command will not drive the robot again.
+**Tool:** `sros2/tests/replay_attack.py` reads a pcap of real encrypted `/cmd_vel` packets and re-sends them (`replay` = exact bytes; `tamper` = one byte flipped, checksums recomputed so only the DDS check can reject it).
+**Design (controls first):** (1) security on, operator sends real commands while `tcpdump` on the other machine records them: the robot prints RECEIVED (the path works and the capture holds real commands); (2) replay those bytes: watch the robot; (3) tamper one byte: watch the robot; (4) a capture on the robot side proves the fake packets physically arrived, so "no RECEIVED" means the robot refused them, not that they were lost.
+**Not run yet:** waiting for the user.
+
 ---
 
 ## 6. Debugging log (all builds, cause -> fix -> lesson)
