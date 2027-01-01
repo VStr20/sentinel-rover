@@ -48,9 +48,14 @@ def main():
     pcap, mode = sys.argv[1], sys.argv[2]
     count = int(sys.argv[3]) if len(sys.argv) > 3 else 20
 
+    all_pkts = rdpcap(pcap)
     packets = cmd_packets(pcap)
     if not packets:
-        print(f"no /cmd_vel packets to {ROBOT_IP} found in {pcap} - nothing to replay")
+        print(f"no packets from the operator ({OPERATOR_IP}) found in {pcap} - nothing to replay.")
+        from collections import Counter
+        srcs = Counter(p[IP].dst if IP in p else "non-ip" for p in all_pkts)
+        print(f"the capture holds {len(all_pkts)} packet(s); destinations seen: {dict(srcs)}")
+        print("if you see only a multicast address (239.x) the data went over shared memory, not the wire.")
         return 1
     print(f"{len(packets)} recorded command packet(s) in the capture")
 
