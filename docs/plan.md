@@ -175,7 +175,7 @@ DEFERRED by the user (knows the basics, learns as needed). Skipped items to revi
 | 29 | ARP-spoof lab | A caught by `gateway_check.py`, B caught by `rogue_watch.py` after the fix; C skipped; lab removed | below |
 | 30 | Security track summary | report v2 written; everything merged into this file | below |
 | 31 | Stolen badge | done: a copied badge works, even after a new one is issued; only the revocation list stops it | below |
-| 32 | ROS 2 attacker on another machine | counts match predictions; waiting for proof that the stranger ran in the secured test | below |
+| 32 | ROS 2 attacker on another machine | done: stranger drove across the network with security off, blocked with it on | below |
 | 26 | MQTT end-to-end re-test | done; weak passwords found | below |
 | 25 | rogue_watch: keyed by MAC, `--baseline`, repeat spoof alerts | done; 24 offline tests; live run reported by user (25 devices), spoof alert proven in the Build 29 lab | below |
 | 7 | BLE watcher `net/bt_watch.py` | parked | none |
@@ -845,7 +845,7 @@ cp ca/crl.pem keystore/enclaves/sentinel/robot/crl.pem
 **If a badge is stolen:** make a new badge, revoke the old one, put the list on every robot and node, restart them. If the CA key itself is stolen, a list does not help: replace the CA (Build 17).
 **Limits:** the robot logged nothing about the refused thief, so theft can go unnoticed. The list protects only the nodes that have it. Not tested: whether a running robot picks up a new list without a restart, or keeps going when its list expires. The real keystore has no list, because no badge is revoked.
 
-### Build 32: ROS 2 attacker on another machine (2027-01-01), IN PROGRESS
+### Build 32: ROS 2 attacker on another machine (2027-01-01), DONE
 **Goal:** repeat the stranger test across a network. Until now the robot and the stranger ran on the same computer.
 **Theory:** a network namespace has its own network stack, so two of them joined by a virtual switch behave like two computers. `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` stops ROS 2 from using shared memory, which would bypass the network.
 **User's predictions:** security off, the robot obeys; security on, it does not.
@@ -869,8 +869,7 @@ secure /sentinel/robot   ; python3 "$N" listen 0 60 motor_driver | tee /tmp/on.l
 | on | 0 received | 14 received |
 
 Both predictions match. The robot logged no errors. Checked from the PC: the two shells are in different network namespaces, and packets crossed both cables.
-**Gap:** terminal 2 was not pasted, so it is not yet shown that the stranger's program ran during the secured test.
-
+**Confirmed:** the user reports terminal 2 ran correctly (stranger started and finished) in the secured test, so the 0 is the guard refusing it, not a crashed sender. Output not pasted, so recorded as reported by the user.
 ---
 
 ## 6. Debugging log (all builds, cause -> fix -> lesson)
@@ -907,7 +906,7 @@ Both predictions match. The robot logged no errors. Checked from the PC: the two
 ---
 
 ## 7. Next steps (update after every step)
-**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) ~~stolen badge~~ done (Build 31), (b) ~~ARP variant C~~ skipped by the user (expected result in Build 29), (c) **next:** ROS 2 attacker on another machine, using a network namespace because the Mac has no ROS 2, (d) altered or replayed packets.
+**User decisions (2026-12-31):** ignore the MQTT passwords and the old password in git history; leave the unfinished items (CA keys offline, scheduling the checkers). Document everything first, then **do the untested items before Phase 1**, in this order: (a) ~~stolen badge~~ done (Build 31), (b) ~~ARP variant C~~ skipped by the user (expected result in Build 29), (c) ~~ROS 2 attacker on another machine~~ done (Build 32), (d) **next:** altered or replayed packets.
 1. ~~Self-check questions~~ done (Build 23); Permissive and node-name claims tested (Build 23b). Camera policy fixed and re-tested. Optional: retry Q4, Q6, Q7.
 2. **MQTT passwords (DEFERRED by the user, 2026-12-30; risk accepted for now):** replace the two weak passwords (see Build 26) with long random ones; remember `mosquitto_passwd` as root resets file ownership (chown/chmod again) and restart; re-run the tests.
 3. ~~SROS2 wire check~~ done (Build 27): payload hidden, permissions document readable. Delete `~/sentinel_wire_capture`. Optional: capture Mac-to-PC and try replaying recorded packets.

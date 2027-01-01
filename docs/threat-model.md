@@ -34,7 +34,7 @@ Trust boundaries: the LAN (any device on it is untrusted by default), the cloud 
 
 | Component | Threat | How | Impact | Mitigation | Status |
 |---|---|---|---|---|---|
-| `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates and per-topic permissions (Enforce) | mitigated (Build 20, same-machine test: no-badge sender ignored, robot-badge publish refused; attack was demonstrated first in Build 19) |
+| `/cmd_vel` | Spoofing | Rogue node publishes motion commands | High | SROS2 per-node certificates and per-topic permissions (Enforce) | mitigated (Build 20 same-machine; Build 32 across a network in an isolated two-namespace lab: no-badge stranger on another machine received 0, operator 14) |
 | `/cmd_vel` | Elevation of privilege | A compromised node WITH a valid badge (e.g. camera) tries to drive | High | Per-enclave least-privilege permissions (camera may publish `camera/image_raw` only) | mitigated (Build 20, test 4: valid camera badge refused `rt/cmd_vel`) |
 | `/cmd_vel` | Tampering | Commands modified on the LAN | High | SROS2 encryption and signing | mitigated (Build 27: packet capture, marker speed readable 15/15 with security off, 0 found with SROS2; robot still received; same-machine capture only) |
 | SROS2 handshake | Information disclosure | Eavesdropper reads the signed permissions documents (which topics exist, which badge may publish or subscribe) | Low | None needed for control: documents are signed, so they cannot be changed; accepted | accepted (Build 27: topic names seen 3 times in the secure capture, all inside permissions XML) |
